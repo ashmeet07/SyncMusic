@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -83,6 +85,9 @@ class MainActivity : ComponentActivity() {
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
     private var permissionGranted by mutableStateOf(false)
+    private var playbackSpeed by mutableStateOf(1f)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var sleepTask: Runnable? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -118,7 +123,17 @@ class MainActivity : ComponentActivity() {
                 onPlay = { playTrack(it) },
                 onToggle = { togglePlayback() },
                 onNext = { playNext() },
-                onPrevious = { playPrevious() }
+                onPrevious = { playPrevious() },
+                playbackSpeed = playbackSpeed,
+                onSpeedChange = { speed -> playbackSpeed = speed; player?.setPlaybackSpeed(speed) },
+                onSleepTimer = { minutes ->
+                    sleepTask?.let { mainHandler.removeCallbacks(it) }
+                    if (minutes > 0) {
+                        val task = Runnable { player?.pause(); isPlaying = false }
+                        sleepTask = task
+                        mainHandler.postDelayed(task, minutes * 60_000L)
+                    }
+                }
             )
         }
         if (permissionGranted) scanMusic() else requestOrScan()
@@ -219,7 +234,10 @@ private fun AuroraApp(
     onPlay: (Track) -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
-    onPrevious: () -> Unit
+    onPrevious: () -> Unit,
+    playbackSpeed: Float,
+    onSpeedChange: (Float) -> Unit,
+    onSleepTimer: (Long) -> Unit
 ) {
     var dark by remember { mutableStateOf(true) }
     var destination by remember { mutableStateOf(Destination.HOME) }
@@ -264,7 +282,8 @@ private fun AuroraApp(
                         )
                         Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay)
                         Destination.SETTINGS -> SettingsScreen(
-                            dark, { dark = it }, foreground, secondary, surface, divider, accent
+                            dark, { dark = it }, foreground, secondary, surface, divider, accent,
+                            playbackSpeed, onSpeedChange, onSleepTimer
                         )
                     }
                 }
@@ -658,8 +677,11 @@ private fun savePlaylists(context: Context, playlists: List<MusicPlaylist>) {
 @Composable
 private fun SettingsScreen(
     dark: Boolean, onDark: (Boolean) -> Unit, fg: Color, muted: Color,
-    surface: Color, divider: Color, accent: Color
+    surface: Color, divider: Color, accent: Color,
+    playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit
 ) {
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var showTimerDialog by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
             Text("Settings", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -683,8 +705,8 @@ private fun SettingsScreen(
                 SettingLine(Icons.Default.GraphicEq, "Equalizer", "Presets and custom sound profiles", fg, muted)
                 SettingLine(Icons.Default.Sync, "Crossfade", "Configure track transitions", fg, muted)
                 SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Device capability information", fg, muted)
-                SettingLine(Icons.Default.Speed, "Playback speed", "Adjust listening speed", fg, muted)
-                SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically", fg, muted)
+                SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
+                SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically • Tap to set", fg, muted) { showTimerDialog = true }
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("LIBRARY & PRIVACY", surface, fg, muted) {
@@ -697,6 +719,45 @@ private fun SettingsScreen(
             Text("AURORA MUSIC  •  VERSION 0.2.0", color = muted, fontSize = 9.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
         }
+    }
+    if (showSpeedDialog) {
+        AlertDialog(
+            onDismissRequest = { showSpeedDialog = false },
+            title = { Text("Playback speed") },
+            text = {
+                Column {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { speed ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            onSpeedChange(speed)
+                            showSpeedDialog = false
+                        }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${speed}×", modifier = Modifier.weight(1f))
+                            if (playbackSpeed == speed) Icon(Icons.Default.Check, null)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSpeedDialog = false }) { Text("Close") } }
+        )
+    }
+    if (showTimerDialog) {
+        AlertDialog(
+            onDismissRequest = { showTimerDialog = false },
+            title = { Text("Sleep timer") },
+            text = {
+                Column {
+                    listOf(0L, 5L, 10L, 15L, 30L, 45L, 60L).forEach { minutes ->
+                        TextButton(onClick = {
+                            onSleepTimer(minutes)
+                            showTimerDialog = false
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (minutes == 0L) "Cancel timer" else "$minutes minutes")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTimerDialog = false }) { Text("Close") } }
+        )
     }
 }
 
@@ -714,9 +775,9 @@ private fun SettingsGroup(
 @Composable
 private fun SettingLine(
     icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
-    fg: Color, muted: Color
+    fg: Color, muted: Color, onClick: () -> Unit = {}
 ) {
-    Row(Modifier.fillMaxWidth().clickable { }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = muted, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
