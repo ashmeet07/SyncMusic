@@ -11,11 +11,21 @@ import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -23,6 +33,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +44,10 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 
+private val AuroraTeal = Color(0xFF69E6D0)
+private val AuroraBlue = Color(0xFF5798F7)
+private val AuroraViolet = Color(0xFF9B7BFA)
+
 data class Track(
     val id: Long,
     val title: String,
@@ -41,6 +56,10 @@ data class Track(
     val duration: Long,
     val uri: Uri
 )
+
+private enum class Destination(val label: String) {
+    HOME("Home"), SEARCH("Search"), LIBRARY("Library"), PLAYLISTS("Playlists"), SETTINGS("Settings")
+}
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
@@ -75,8 +94,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hasAudioPermission(): Boolean {
-        val permission = if (Build.VERSION.SDK_INT >= 33)
-            Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+        val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
         return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
     }
 
@@ -85,8 +104,8 @@ class MainActivity : ComponentActivity() {
             permissionGranted = true
             scanMusic()
         } else {
-            val permission = if (Build.VERSION.SDK_INT >= 33)
-                Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+            val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+            else Manifest.permission.READ_EXTERNAL_STORAGE
             permissionLauncher.launch(permission)
         }
     }
@@ -94,16 +113,13 @@ class MainActivity : ComponentActivity() {
     private fun scanMusic() {
         val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION
         )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
         val found = mutableListOf<Track>()
         contentResolver.query(
-            collection, projection, selection, null,
+            collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
             "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
         )?.use { cursor: Cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -114,12 +130,10 @@ class MainActivity : ComponentActivity() {
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 found += Track(
-                    id,
-                    cursor.getString(titleCol) ?: "Unknown title",
+                    id, cursor.getString(titleCol) ?: "Unknown title",
                     cursor.getString(artistCol) ?: "Unknown artist",
                     cursor.getString(albumCol) ?: "Unknown album",
-                    cursor.getLong(durationCol),
-                    ContentUris.withAppendedId(collection, id)
+                    cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id)
                 )
             }
         }
@@ -168,96 +182,488 @@ private fun AuroraApp(
     onPrevious: () -> Unit
 ) {
     var dark by remember { mutableStateOf(true) }
-    val background = if (dark) Color(0xFF050609) else Color(0xFFF5F6F8)
-    val foreground = if (dark) Color(0xFFF7F8FA) else Color(0xFF101216)
-    val secondary = if (dark) Color(0xFF9CA3AF) else Color(0xFF626873)
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-        Surface(Modifier.fillMaxSize(), color = background) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("AURORA", color = foreground, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-                        Text("Your music, offline.", color = secondary, fontSize = 12.sp)
-                    }
-                    IconButton(onClick = { dark = !dark }) {
-                        Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Toggle theme", tint = foreground)
-                    }
-                    IconButton(onClick = onScan) {
-                        Icon(Icons.Default.Refresh, "Rescan music", tint = foreground)
+    var destination by remember { mutableStateOf(Destination.HOME) }
+    var query by remember { mutableStateOf("") }
+    var favorites by remember { mutableStateOf(setOf<Long>()) }
+    var selectedFilter by remember { mutableStateOf("All") }
+    var showQueue by remember { mutableStateOf(false) }
+    val bg = if (dark) Color(0xFF07090E) else Color(0xFFF4F6FA)
+    val surface = if (dark) Color(0xFF11151E) else Color.White
+    val foreground = if (dark) Color(0xFFF4F6FC) else Color(0xFF111827)
+    val secondary = if (dark) Color(0xFF929AAA) else Color(0xFF6B7280)
+    val divider = if (dark) Color(0xFF252B36) else Color(0xFFE7EAF0)
+    val accent by animateColorAsState(if (dark) AuroraTeal else Color(0xFF087F75), label = "accent")
+
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(
+        background = bg, surface = surface, primary = AuroraTeal,
+        onBackground = foreground, onSurface = foreground
+    ) else lightColorScheme(
+        background = bg, surface = surface, primary = Color(0xFF087F75),
+        onBackground = foreground, onSurface = foreground
+    )) {
+        Surface(Modifier.fillMaxSize(), color = bg) {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    Header(
+                        dark = dark, foreground = foreground, secondary = secondary,
+                        onTheme = { dark = !dark }, onScan = onScan
+                    )
+                    when (destination) {
+                        Destination.HOME -> HomeScreen(
+                            tracks, currentTrack, isPlaying, favorites, foreground, secondary,
+                            surface, divider, accent, onPlay,
+                            onFavorite = { id -> favorites = if (id in favorites) favorites - id else favorites + id },
+                            onShowQueue = { showQueue = true }, onScan = onScan
+                        )
+                        Destination.SEARCH -> SearchScreen(
+                            tracks, query, { query = it }, foreground, secondary, surface,
+                            onPlay
+                        )
+                        Destination.LIBRARY -> LibraryScreen(
+                            tracks, favorites, selectedFilter, { selectedFilter = it },
+                            foreground, secondary, divider, onPlay
+                        )
+                        Destination.PLAYLISTS -> PlaylistsScreen(foreground, secondary, surface)
+                        Destination.SETTINGS -> SettingsScreen(
+                            dark, { dark = it }, foreground, secondary, surface, divider, accent
+                        )
                     }
                 }
-
-                Text("UP NEXT", color = secondary, fontSize = 11.sp, letterSpacing = 2.sp)
-                Text("${tracks.size} songs on this device", color = foreground, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
-
-                if (tracks.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.LibraryMusic, null, tint = secondary, modifier = Modifier.size(44.dp))
-                            Spacer(Modifier.height(12.dp))
-                            Text("No local music found", color = foreground, fontWeight = FontWeight.Medium)
-                            Text("Allow audio access, then scan your device.", color = secondary, fontSize = 12.sp)
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedButton(onClick = onScan) { Text("Scan device") }
-                        }
-                    }
-                } else {
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
-                        items(tracks, key = { it.id }) { track ->
-                            val selected = currentTrack?.id == track.id
-                            Row(
-                                Modifier.fillMaxWidth().clickable { onPlay(track) }.padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier.size(46.dp).background(
-                                        Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB), Color(0xFF7C3AED))),
-                                        RoundedCornerShape(10.dp)
-                                    ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.MusicNote, null, tint = Color.White)
-                                }
-                                Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-                                    Text(track.title, color = if (selected) Color(0xFF5EEAD4) else foreground, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(track.artist, color = secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Text(formatDuration(track.duration), color = secondary, fontSize = 11.sp)
-                            }
-                            HorizontalDivider(color = if (dark) Color(0xFF20242B) else Color(0xFFE1E4E8))
-                        }
-                    }
+                if (currentTrack != null) {
+                    MiniPlayer(
+                        track = currentTrack, playing = isPlaying, foreground = foreground,
+                        secondary = secondary, surface = surface, accent = accent,
+                        onToggle = onToggle, onNext = onNext, onOpen = { destination = Destination.HOME }
+                    )
                 }
-
-                currentTrack?.let { track ->
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0xFF102B31), Color(0xFF111827), background)
-                                ),
-                                RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                            )
-                            .padding(16.dp)
-                    ) {
-                        Text("NOW PLAYING", color = Color(0xFF5EEAD4), fontSize = 10.sp, letterSpacing = 2.sp)
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(track.title, color = foreground, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(track.artist, color = secondary, fontSize = 12.sp)
-                            }
-                            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = foreground) }
-                            IconButton(onClick = onToggle) {
-                                Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", tint = foreground, modifier = Modifier.size(32.dp))
-                            }
-                            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next", tint = foreground) }
-                        }
-                    }
-                } ?: Spacer(Modifier.height(12.dp))
+                NavigationBar(
+                    selected = destination, dark = dark, surface = surface,
+                    accent = accent, onSelect = { destination = it }
+                )
             }
+            if (showQueue) {
+                ModalBottomSheet(
+                    onDismissRequest = { showQueue = false },
+                    containerColor = surface,
+                    contentColor = foreground
+                ) {
+                    Text("Up next", fontSize = 23.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 22.dp))
+                    Text("${tracks.size} tracks in your local library", color = secondary,
+                        modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 12.dp))
+                    LazyColumn(Modifier.fillMaxHeight(0.7f)) {
+                        items(tracks, key = { it.id }) { track ->
+                            TrackRow(track, currentTrack?.id == track.id, foreground, secondary, divider,
+                                onClick = { onPlay(track) }, trailing = {
+                                    Icon(Icons.Default.DragHandle, null, tint = secondary)
+                                })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(
+    dark: Boolean, foreground: Color, secondary: Color, onTheme: () -> Unit, onScan: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 20.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(
+                Brush.linearGradient(listOf(AuroraTeal, AuroraBlue, AuroraViolet))
+            ), contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.GraphicEq, null, tint = Color(0xFF071014), modifier = Modifier.size(23.dp)) }
+        Column(Modifier.padding(start = 11.dp).weight(1f)) {
+            Text("AURORA", color = foreground, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+            Text("MUSIC • OFFLINE", color = secondary, fontSize = 9.sp, letterSpacing = 1.8.sp)
+        }
+        IconButton(onClick = onScan) { Icon(Icons.Default.Refresh, "Rescan library", tint = secondary) }
+        IconButton(onClick = onTheme) {
+            Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                "Toggle appearance", tint = foreground)
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    tracks: List<Track>, current: Track?, playing: Boolean, favorites: Set<Long>,
+    fg: Color, muted: Color, surface: Color, divider: Color, accent: Color,
+    onPlay: (Track) -> Unit, onFavorite: (Long) -> Unit,
+    onShowQueue: () -> Unit, onScan: () -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "aurora")
+    val drift by transition.animateFloat(
+        initialValue = 0.15f, targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "aurora drift"
+    )
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 18.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Good evening", color = muted, fontSize = 13.sp)
+                    Text("Feel every frequency.", color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                }
+                Surface(color = surface, shape = CircleShape) {
+                    IconButton(onClick = onShowQueue) { Icon(Icons.Default.QueueMusic, "Open queue", tint = fg) }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Box(
+                Modifier.fillMaxWidth().height(188.dp).clip(RoundedCornerShape(26.dp))
+                    .background(Brush.linearGradient(
+                        listOf(Color(0xFF102E35), Color(0xFF17264A), Color(0xFF251B43)),
+                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                        end = androidx.compose.ui.geometry.Offset(700f * drift, 500f)
+                    )).padding(19.dp)
+            ) {
+                Column(Modifier.align(Alignment.TopStart)) {
+                    Text("THE AURORA EXPERIENCE", color = AuroraTeal, fontSize = 9.sp,
+                        letterSpacing = 2.2.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Sound in
+living colour.", color = Color.White, fontSize = 25.sp,
+                        lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Your library. Your atmosphere.", color = Color(0xFFCFD8E8), fontSize = 11.sp)
+                }
+                Icon(Icons.Default.GraphicEq, null, tint = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.align(Alignment.BottomEnd).size(72.dp))
+            }
+            Spacer(Modifier.height(22.dp))
+            SectionTitle("Your library", " ${tracks.size} songs", fg, muted)
+            Spacer(Modifier.height(11.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                QuickTile("All songs", Icons.Default.MusicNote, "${tracks.size}", surface, fg, muted, Modifier.weight(1f))
+                QuickTile("Favorites", Icons.Default.Favorite, "${favorites.size}", surface, fg, muted, Modifier.weight(1f))
+                QuickTile("Albums", Icons.Default.Album, "Explore", surface, fg, muted, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(23.dp))
+            SectionTitle("Recently added", "SEE ALL", fg, muted)
+            Spacer(Modifier.height(7.dp))
+        }
+        if (tracks.isEmpty()) {
+            item {
+                Surface(color = surface, shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.LibraryMusic, null, tint = muted, modifier = Modifier.size(38.dp))
+                        Spacer(Modifier.height(10.dp))
+                        Text("Your music starts here", color = fg, fontWeight = FontWeight.SemiBold)
+                        Text("Give Aurora access to audio on your device.", color = muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = onScan) { Text("Scan device") }
+                    }
+                }
+            }
+        } else {
+            items(tracks.take(12), key = { it.id }) { track ->
+                TrackRow(
+                    track, current?.id == track.id, fg, muted, divider,
+                    onClick = { onPlay(track) },
+                    trailing = {
+                        IconButton(onClick = { onFavorite(track.id) }) {
+                            Icon(Icons.Default.Favorite, "Favorite",
+                                tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+                        }
+                    }
+                )
+            }
+        }
+        if (current != null) {
+            item {
+                Spacer(Modifier.height(16.dp))
+                SectionTitle("Now playing", "QUEUE", fg, muted)
+                Spacer(Modifier.height(10.dp))
+                PlayerHero(current, playing, fg, muted, surface, accent)
+                TextButton(onClick = onShowQueue, modifier = Modifier.align(Alignment.End)) {
+                    Text("View queue", color = accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerHero(track: Track, playing: Boolean, fg: Color, muted: Color, surface: Color, accent: Color) {
+    Surface(color = surface, shape = RoundedCornerShape(23.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Box(
+                Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(17.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF0C5654), Color(0xFF254E85), Color(0xFF553D80)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(70.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(track.title, color = fg, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.artist, color = muted, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (playing) "PLAYING" else "PAUSED", color = accent, fontSize = 9.sp, letterSpacing = 1.7.sp)
+                Spacer(Modifier.weight(1f))
+                Text(formatDuration(track.duration), color = muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickTile(
+    title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String,
+    surface: Color, fg: Color, muted: Color, modifier: Modifier = Modifier
+) {
+    Surface(modifier, color = surface, shape = RoundedCornerShape(18.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Icon(icon, null, tint = AuroraTeal, modifier = Modifier.size(19.dp))
+            Spacer(Modifier.height(13.dp))
+            Text(value, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = muted, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun SearchScreen(
+    tracks: List<Track>, query: String, onQuery: (String) -> Unit,
+    fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Text("Search", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Find a song in your offline library", color = muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(
+            value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Songs, artists, albums…") },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, "Clear") } },
+            singleLine = true, shape = RoundedCornerShape(18.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        val filtered = tracks.filter {
+            it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
+        }
+        LazyColumn {
+            items(filtered, key = { it.id }) { track ->
+                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryScreen(
+    tracks: List<Track>, favorites: Set<Long>, filter: String, onFilter: (String) -> Unit,
+    fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Text("Library", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Everything stored on this device", color = muted, fontSize = 12.sp)
+        Spacer(Modifier.height(15.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("All", "Favorites", "Albums", "Artists", "Folders").forEach { option ->
+                FilterChip(selected = filter == option, onClick = { onFilter(option) }, label = { Text(option) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val shown = if (filter == "Favorites") tracks.filter { it.id in favorites } else tracks
+        LazyColumn {
+            items(shown, key = { it.id }) { track ->
+                TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsScreen(fg: Color, muted: Color, surface: Color) {
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Playlists", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Collections for every mood", color = muted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Surface(color = surface, shape = RoundedCornerShape(20.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Add, null, tint = AuroraTeal, modifier = Modifier.size(28.dp))
+                Column(Modifier.padding(start = 13.dp)) {
+                    Text("Create playlist", color = fg, fontWeight = FontWeight.SemiBold)
+                    Text("Build a collection from your music", color = muted, fontSize = 11.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Your collections will appear here", color = muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    dark: Boolean, onDark: (Boolean) -> Unit, fg: Color, muted: Color,
+    surface: Color, divider: Color, accent: Color
+) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        item {
+            Text("Settings", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Make Aurora yours", color = muted, fontSize = 12.sp)
+            Spacer(Modifier.height(18.dp))
+            SettingsGroup("APPEARANCE", surface, fg, muted) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.DarkMode, null, tint = accent)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Dark appearance", color = fg, fontWeight = FontWeight.Medium)
+                        Text("Switch between dark and light interface", color = muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = dark, onCheckedChange = onDark)
+                }
+                SettingLine(Icons.Default.Palette, "Themes", "AMOLED black • Midnight • Arctic", fg, muted)
+                SettingLine(Icons.Default.Apps, "App icon", "Choose your launcher identity", fg, muted)
+                SettingLine(Icons.Default.AutoAwesome, "Aurora visualizer", "Colors, motion and intensity", fg, muted)
+            }
+            Spacer(Modifier.height(14.dp))
+            SettingsGroup("PLAYBACK", surface, fg, muted) {
+                SettingLine(Icons.Default.GraphicEq, "Equalizer", "Presets and custom sound profiles", fg, muted)
+                SettingLine(Icons.Default.Sync, "Crossfade", "Configure track transitions", fg, muted)
+                SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Device capability information", fg, muted)
+                SettingLine(Icons.Default.Speed, "Playback speed", "Adjust listening speed", fg, muted)
+                SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically", fg, muted)
+            }
+            Spacer(Modifier.height(14.dp))
+            SettingsGroup("LIBRARY & PRIVACY", surface, fg, muted) {
+                SettingLine(Icons.Default.Folder, "Music folders", "Manage local library access", fg, muted)
+                SettingLine(Icons.Default.Lyrics, "Lyrics", "Embedded and local LRC files", fg, muted)
+                SettingLine(Icons.Default.BarChart, "Listening statistics", "Your listening activity", fg, muted)
+                SettingLine(Icons.Default.Backup, "Backup & restore", "Export playlists and preferences", fg, muted)
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("AURORA MUSIC  •  VERSION 0.2.0", color = muted, fontSize = 9.sp,
+                letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String, surface: Color, fg: Color, muted: Color, content: @Composable ColumnScope.() -> Unit
+) {
+    Text(title, color = muted, fontSize = 9.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    Surface(color = surface, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(horizontal = 15.dp, vertical = 5.dp), content = content)
+    }
+}
+
+@Composable
+private fun SettingLine(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
+    fg: Color, muted: Color
+) {
+    Row(Modifier.fillMaxWidth().clickable { }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = muted, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = muted, fontSize = 10.sp)
+        }
+        Icon(Icons.Default.ChevronRight, null, tint = muted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun TrackRow(
+    track: Track, selected: Boolean, fg: Color, muted: Color, divider: Color,
+    onClick: () -> Unit, trailing: @Composable () -> Unit
+) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(47.dp).clip(RoundedCornerShape(13.dp)).background(
+                    Brush.linearGradient(listOf(Color(0xFF164E58), Color(0xFF31528A), Color(0xFF59437D)))
+                ), contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+                Text(track.title, color = if (selected) AuroraTeal else fg,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, color = muted, fontSize = 11.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(formatDuration(track.duration), color = muted, fontSize = 10.sp)
+            trailing()
+        }
+        if (divider != Color.Transparent) HorizontalDivider(color = divider, thickness = 0.6.dp)
+    }
+}
+
+@Composable
+private fun MiniPlayer(
+    track: Track, playing: Boolean, foreground: Color, secondary: Color,
+    surface: Color, accent: Color, onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit
+) {
+    Surface(color = surface, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Column {
+            LinearProgressIndicator(
+                progress = { 0f }, modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = accent, trackColor = surface
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 15.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(39.dp).clip(RoundedCornerShape(10.dp)).background(
+                        Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF315B9B)))
+                    ), contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.Album, null, tint = Color.White) }
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(track.title, color = foreground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artist, color = secondary, fontSize = 10.sp, maxLines = 1)
+                }
+                IconButton(onClick = onToggle) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", tint = foreground)
+                }
+                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next track", tint = foreground) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationBar(
+    selected: Destination, dark: Boolean, surface: Color, accent: Color, onSelect: (Destination) -> Unit
+) {
+    val items = listOf(
+        Destination.HOME to Icons.Default.Home,
+        Destination.SEARCH to Icons.Default.Search,
+        Destination.LIBRARY to Icons.Default.LibraryMusic,
+        Destination.PLAYLISTS to Icons.Default.QueueMusic,
+        Destination.SETTINGS to Icons.Default.Settings
+    )
+    NavigationBar(containerColor = surface, tonalElevation = 0.dp) {
+        items.forEach { (destination, icon) ->
+            NavigationBarItem(
+                selected = selected == destination,
+                onClick = { onSelect(destination) },
+                icon = { Icon(icon, contentDescription = destination.label) },
+                label = { Text(destination.label, fontSize = 9.sp) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = accent,
+                    selectedTextColor = accent,
+                    unselectedIconColor = if (dark) Color(0xFF818B9A) else Color(0xFF7B8492),
+                    unselectedTextColor = if (dark) Color(0xFF818B9A) else Color(0xFF7B8492),
+                    indicatorColor = accent.copy(alpha = 0.12f)
+                )
+            )
         }
     }
 }
