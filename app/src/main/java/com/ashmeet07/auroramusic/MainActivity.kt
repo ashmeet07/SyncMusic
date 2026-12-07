@@ -204,12 +204,6 @@ class MainActivity : ComponentActivity() {
         currentTrack = track
         val controller = player
         if (controller == null) { pendingTrack = track; return }
-        val metadata = MediaMetadata.Builder()
-            .setTitle(track.title)
-            .setArtist(track.artist)
-            .setAlbumTitle(track.album)
-            .setArtworkUri(track.artworkUri)
-            .build()
         val queue = tracks.map { item ->
             val itemMetadata = MediaMetadata.Builder()
                 .setTitle(item.title).setArtist(item.artist).setAlbumTitle(item.album)
