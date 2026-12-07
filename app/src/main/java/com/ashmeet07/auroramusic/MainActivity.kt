@@ -267,7 +267,7 @@ private fun AuroraApp(
                     )
                     when (destination) {
                         Destination.HOME -> HomeScreen(
-                            tracks, currentTrack, isPlaying, favorites, foreground, secondary,
+                            tracks, currentTrack, isPlaying, favorites.toSet(), foreground, secondary,
                             surface, divider, accent, onPlay,
                             onFavorite = onFavorite,
                             onShowQueue = { showQueue = true }, onScan = onScan
