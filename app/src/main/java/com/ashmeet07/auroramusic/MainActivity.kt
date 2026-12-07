@@ -21,13 +21,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -150,6 +143,7 @@ class MainActivity : ComponentActivity() {
         controllerFuture?.addListener({
             try {
                 player = controllerFuture?.get()
+                player?.setPlaybackSpeed(playbackSpeed)
                 player?.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         isPlaying = playing
@@ -313,6 +307,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playPrevious() {
+        val controller = player
+        if (controller != null && controller.currentPosition > 3_000L) {
+            controller.seekTo(0L)
+            return
+        }
         val index = tracks.indexOf(currentTrack)
         if (tracks.isNotEmpty()) playTrack(tracks[(index - 1).mod(tracks.size)])
     }
@@ -620,6 +619,7 @@ private fun SearchScreen(
     tracks: List<Track>, query: String, onQuery: (String) -> Unit,
     fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit
 ) {
+    val trackSnapshot = tracks.toList()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Search", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Find a song in your offline library", color = muted, fontSize = 12.sp)
@@ -632,8 +632,8 @@ private fun SearchScreen(
             singleLine = true, shape = RoundedCornerShape(18.dp)
         )
         Spacer(Modifier.height(12.dp))
-        val filtered = remember(tracks, query) {
-            if (query.isBlank()) tracks else tracks.filter {
+        val filtered = remember(trackSnapshot, query) {
+            if (query.isBlank()) trackSnapshot else trackSnapshot.filter {
                 it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
             }
         }
@@ -650,6 +650,7 @@ private fun LibraryScreen(
     tracks: List<Track>, favorites: Set<Long>, filter: String, onFilter: (String) -> Unit,
     fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit
 ) {
+    val trackSnapshot = tracks.toList()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Library", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Everything stored on this device", color = muted, fontSize = 12.sp)
@@ -660,12 +661,12 @@ private fun LibraryScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
-        val shown = remember(tracks, favorites, filter) {
+        val shown = remember(trackSnapshot, favorites, filter) {
             when (filter) {
-                "Favorites" -> tracks.filter { it.id in favorites }
-                "Albums" -> tracks.distinctBy { it.album.lowercase() }
-                "Artists" -> tracks.distinctBy { it.artist.lowercase() }
-                else -> tracks
+                "Favorites" -> trackSnapshot.filter { it.id in favorites }
+                "Albums" -> trackSnapshot.distinctBy { it.album.lowercase() }
+                "Artists" -> trackSnapshot.distinctBy { it.artist.lowercase() }
+                else -> trackSnapshot
             }
         }
         LazyColumn {
