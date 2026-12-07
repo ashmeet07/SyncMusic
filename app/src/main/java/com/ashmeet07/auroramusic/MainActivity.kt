@@ -383,7 +383,10 @@ private fun AuroraApp(
                             tracks, currentTrack, isPlaying, favorites.toSet(), foreground, secondary,
                             surface, divider, accent, onPlay,
                             onFavorite = onFavorite,
-                            onShowQueue = { showQueue = true }, onScan = onScan
+                            onShowQueue = { showQueue = true }, onScan = onScan,
+                            onOpenAll = { selectedFilter = "All"; destination = Destination.LIBRARY },
+                            onOpenFavorites = { selectedFilter = "Favorites"; destination = Destination.LIBRARY },
+                            onOpenAlbums = { selectedFilter = "Albums"; destination = Destination.LIBRARY }
                         )
                         Destination.SEARCH -> SearchScreen(
                             tracks, query, { query = it }, foreground, secondary, surface,
@@ -466,7 +469,8 @@ private fun HomeScreen(
     tracks: List<Track>, current: Track?, playing: Boolean, favorites: Set<Long>,
     fg: Color, muted: Color, surface: Color, divider: Color, accent: Color,
     onPlay: (Track) -> Unit, onFavorite: (Long) -> Unit,
-    onShowQueue: () -> Unit, onScan: () -> Unit
+    onShowQueue: () -> Unit, onScan: () -> Unit,
+    onOpenAll: () -> Unit, onOpenFavorites: () -> Unit, onOpenAlbums: () -> Unit
 ) {
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 18.dp)
@@ -502,12 +506,12 @@ private fun HomeScreen(
             SectionTitle("Your library", " ${tracks.size} songs", fg, muted)
             Spacer(Modifier.height(11.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickTile("All songs", Icons.Default.MusicNote, "${tracks.size}", surface, fg, muted, Modifier.weight(1f))
-                QuickTile("Favorites", Icons.Default.Favorite, "${favorites.size}", surface, fg, muted, Modifier.weight(1f))
-                QuickTile("Albums", Icons.Default.Album, "Explore", surface, fg, muted, Modifier.weight(1f))
+                QuickTile("All songs", Icons.Default.MusicNote, "${tracks.size}", surface, fg, muted, Modifier.weight(1f), onOpenAll)
+                QuickTile("Favorites", Icons.Default.Favorite, "${favorites.size}", surface, fg, muted, Modifier.weight(1f), onOpenFavorites)
+                QuickTile("Albums", Icons.Default.Album, "Explore", surface, fg, muted, Modifier.weight(1f), onOpenAlbums)
             }
             Spacer(Modifier.height(23.dp))
-            SectionTitle("Recently added", "SEE ALL", fg, muted)
+            SectionTitle("Recently added", "SEE ALL", fg, muted, onAction = onOpenAll)
             Spacer(Modifier.height(7.dp))
         }
         if (tracks.isEmpty()) {
@@ -552,11 +556,12 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun SectionTitle(title: String, action: String, fg: Color, muted: Color) {
+private fun SectionTitle(title: String, action: String, fg: Color, muted: Color, onAction: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.weight(1f))
-        Text(action, color = muted, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+        Text(action, color = muted, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold,
+            modifier = if (onAction != null) Modifier.clickable { onAction() }.padding(8.dp) else Modifier)
     }
 }
 
@@ -581,9 +586,9 @@ private fun PlayerHero(track: Track, playing: Boolean, fg: Color, muted: Color, 
 @Composable
 private fun QuickTile(
     title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String,
-    surface: Color, fg: Color, muted: Color, modifier: Modifier = Modifier
+    surface: Color, fg: Color, muted: Color, modifier: Modifier = Modifier, onClick: () -> Unit
 ) {
-    Surface(modifier, color = surface, shape = RoundedCornerShape(18.dp)) {
+    Surface(modifier.clickable(onClick = onClick), color = surface, shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(12.dp)) {
             Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp))
             Spacer(Modifier.height(13.dp))
@@ -675,7 +680,6 @@ private fun PlaylistsScreen(
     tracks: List<Track>, fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE) }
     var playlists by remember { mutableStateOf(readPlaylists(context)) }
     var showCreate by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
