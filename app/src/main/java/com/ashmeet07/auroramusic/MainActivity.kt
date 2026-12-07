@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,7 +56,8 @@ data class Track(
     val artist: String,
     val album: String,
     val duration: Long,
-    val uri: Uri
+    val uri: Uri,
+    val artworkUri: Uri? = null
 )
 
 private enum class Destination(val label: String) {
@@ -115,7 +118,7 @@ class MainActivity : ComponentActivity() {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION
+            MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID
         )
         val found = mutableListOf<Track>()
         contentResolver.query(
@@ -127,13 +130,15 @@ class MainActivity : ComponentActivity() {
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 found += Track(
                     id, cursor.getString(titleCol) ?: "Unknown title",
                     cursor.getString(artistCol) ?: "Unknown artist",
                     cursor.getString(albumCol) ?: "Unknown album",
-                    cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id)
+                    cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id),
+                    Uri.parse("content://media/external/audio/albumart/${cursor.getLong(albumIdCol)}")
                 )
             }
         }
@@ -188,18 +193,18 @@ private fun AuroraApp(
     var favorites by remember { mutableStateOf(setOf<Long>()) }
     var selectedFilter by remember { mutableStateOf("All") }
     var showQueue by remember { mutableStateOf(false) }
-    val bg = if (dark) Color(0xFF07090E) else Color(0xFFF4F6FA)
-    val surface = if (dark) Color(0xFF11151E) else Color.White
-    val foreground = if (dark) Color(0xFFF4F6FC) else Color(0xFF111827)
-    val secondary = if (dark) Color(0xFF929AAA) else Color(0xFF6B7280)
-    val divider = if (dark) Color(0xFF252B36) else Color(0xFFE7EAF0)
-    val accent by animateColorAsState(if (dark) AuroraTeal else Color(0xFF087F75), label = "accent")
+    val bg = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val surface = bg
+    val foreground = if (dark) Color.White else Color.Black
+    val secondary = if (dark) Color(0xFF9A9A9A) else Color(0xFF737373)
+    val divider = if (dark) Color(0xFF262626) else Color(0xFFEAEAEA)
+    val accent by animateColorAsState(foreground, label = "accent")
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(
-        background = bg, surface = surface, primary = AuroraTeal,
+        background = bg, surface = surface, primary = Color.White,
         onBackground = foreground, onSurface = foreground
     ) else lightColorScheme(
-        background = bg, surface = surface, primary = Color(0xFF087F75),
+        background = bg, surface = surface, primary = Color.Black,
         onBackground = foreground, onSurface = foreground
     )) {
         Surface(Modifier.fillMaxSize(), color = bg) {
@@ -275,10 +280,9 @@ private fun Header(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(
-                Brush.linearGradient(listOf(AuroraTeal, AuroraBlue, AuroraViolet))
-            ), contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.GraphicEq, null, tint = Color(0xFF071014), modifier = Modifier.size(23.dp)) }
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(foreground),
+            contentAlignment = Alignment.Center
+        ) { Icon(Icons.Default.GraphicEq, null, tint = if (dark) Color.Black else Color.White, modifier = Modifier.size(23.dp)) }
         Column(Modifier.padding(start = 11.dp).weight(1f)) {
             Text("AURORA", color = foreground, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
             Text("MUSIC • OFFLINE", color = secondary, fontSize = 9.sp, letterSpacing = 1.8.sp)
@@ -319,23 +323,19 @@ private fun HomeScreen(
             }
             Spacer(Modifier.height(20.dp))
             Box(
-                Modifier.fillMaxWidth().height(188.dp).clip(RoundedCornerShape(26.dp))
-                    .background(Brush.linearGradient(
-                        listOf(Color(0xFF102E35), Color(0xFF17264A), Color(0xFF251B43)),
-                        start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                        end = androidx.compose.ui.geometry.Offset(700f * drift, 500f)
-                    )).padding(19.dp)
+                Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp))
+                    .background(surface).padding(19.dp)
             ) {
                 Column(Modifier.align(Alignment.TopStart)) {
-                    Text("THE AURORA EXPERIENCE", color = AuroraTeal, fontSize = 9.sp,
+                    Text("YOUR MUSIC. YOUR MOMENT.", color = muted, fontSize = 9.sp,
                         letterSpacing = 2.2.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("Sound in\nliving colour.", color = Color.White, fontSize = 25.sp,
+                    Text("Music, without\ndistractions.", color = fg, fontSize = 25.sp,
                         lineHeight = 29.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("Your library. Your atmosphere.", color = Color(0xFFCFD8E8), fontSize = 11.sp)
+                    Text("Everything you love, in one place.", color = muted, fontSize = 11.sp)
                 }
-                Icon(Icons.Default.GraphicEq, null, tint = Color.White.copy(alpha = 0.72f),
+                Icon(Icons.Default.GraphicEq, null, tint = muted.copy(alpha = 0.72f),
                     modifier = Modifier.align(Alignment.BottomEnd).size(72.dp))
             }
             Spacer(Modifier.height(22.dp))
@@ -404,13 +404,7 @@ private fun SectionTitle(title: String, action: String, fg: Color, muted: Color)
 private fun PlayerHero(track: Track, playing: Boolean, fg: Color, muted: Color, surface: Color, accent: Color) {
     Surface(color = surface, shape = RoundedCornerShape(23.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Box(
-                Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(17.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF0C5654), Color(0xFF254E85), Color(0xFF553D80)))),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(70.dp))
-            }
+            TrackArtwork(track, Modifier.fillMaxWidth().height(190.dp), RoundedCornerShape(16.dp))
             Spacer(Modifier.height(14.dp))
             Text(track.title, color = fg, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = muted, fontSize = 13.sp)
@@ -431,10 +425,25 @@ private fun QuickTile(
 ) {
     Surface(modifier, color = surface, shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.padding(12.dp)) {
-            Icon(icon, null, tint = AuroraTeal, modifier = Modifier.size(19.dp))
+            Icon(icon, null, tint = fg, modifier = Modifier.size(19.dp))
             Spacer(Modifier.height(13.dp))
             Text(value, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(title, color = muted, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun TrackArtwork(track: Track, modifier: Modifier = Modifier, shape: RoundedCornerShape = RoundedCornerShape(10.dp)) {
+    Box(modifier.clip(shape).background(Color(0xFF202020)), contentAlignment = Alignment.Center) {
+        AsyncImage(
+            model = track.artworkUri,
+            contentDescription = "Album artwork for ${track.album}",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        if (track.artworkUri == null) {
+            Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -592,13 +601,7 @@ private fun TrackRow(
             Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(47.dp).clip(RoundedCornerShape(13.dp)).background(
-                    Brush.linearGradient(listOf(Color(0xFF164E58), Color(0xFF31528A), Color(0xFF59437D)))
-                ), contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.MusicNote, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            }
+            TrackArtwork(track, Modifier.size(52.dp), RoundedCornerShape(9.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
                 Text(track.title, color = if (selected) AuroraTeal else fg,
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -628,11 +631,7 @@ private fun MiniPlayer(
                 Modifier.fillMaxWidth().padding(start = 15.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(39.dp).clip(RoundedCornerShape(10.dp)).background(
-                        Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF315B9B)))
-                    ), contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.Album, null, tint = Color.White) }
+                TrackArtwork(track, Modifier.size(42.dp), RoundedCornerShape(7.dp))
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(track.title, color = foreground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
