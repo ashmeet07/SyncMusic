@@ -366,7 +366,7 @@ private fun AuroraApp(
                         )
                         Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay)
                         Destination.SETTINGS -> SettingsScreen(
-                            dark, { dark = it }, foreground, secondary, surface, divider, accent,
+                            dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup
                         )
