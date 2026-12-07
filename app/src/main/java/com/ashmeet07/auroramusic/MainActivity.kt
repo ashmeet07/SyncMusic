@@ -783,15 +783,15 @@ private fun SettingsScreen(
                     }
                     Switch(checked = dark, onCheckedChange = onDark)
                 }
-                SettingLine(Icons.Default.Palette, "Themes", "AMOLED black • Midnight • Arctic", fg, muted)
-                SettingLine(Icons.Default.Apps, "App icon", "Choose your launcher identity", fg, muted)
-                SettingLine(Icons.Default.AutoAwesome, "Aurora visualizer", "Colors, motion and intensity", fg, muted)
+                
+                SettingLine(Icons.Default.Apps, "App icon", "Aurora monochrome launcher icon is active", fg, muted)
+                SettingLine(Icons.Default.AutoAwesome, "Visualizer", "Audio-reactive visualization is not available yet", fg, muted)
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("PLAYBACK", surface, fg, muted) {
                 SettingLine(Icons.Default.GraphicEq, "Equalizer", "Open your device audio equalizer", fg, muted, onEqualizer)
-                SettingLine(Icons.Default.Sync, "Crossfade", "Configure track transitions", fg, muted)
-                SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Device capability information", fg, muted)
+                SettingLine(Icons.Default.Sync, "Crossfade", "Not supported by the current playback engine", fg, muted)
+                SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Managed by Android and your audio device", fg, muted)
                 SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
                 SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically • Tap to set", fg, muted) { showTimerDialog = true }
             }
