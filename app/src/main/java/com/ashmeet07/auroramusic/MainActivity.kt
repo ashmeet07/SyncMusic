@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -440,6 +441,7 @@ private fun TrackArtwork(track: Track, modifier: Modifier = Modifier, shape: Rou
             model = track.artworkUri,
             contentDescription = "Album artwork for ${track.album}",
             contentScale = ContentScale.Crop,
+            error = painterResource(android.R.drawable.ic_media_play),
             modifier = Modifier.fillMaxSize()
         )
         if (track.artworkUri == null) {
