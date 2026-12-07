@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuroraApp(
     tracks: List<Track>,
@@ -329,8 +330,7 @@ private fun HomeScreen(
                     Text("THE AURORA EXPERIENCE", color = AuroraTeal, fontSize = 9.sp,
                         letterSpacing = 2.2.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
-                    Text("Sound in
-living colour.", color = Color.White, fontSize = 25.sp,
+                    Text("Sound in\nliving colour.", color = Color.White, fontSize = 25.sp,
                         lineHeight = 29.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Text("Your library. Your atmosphere.", color = Color(0xFFCFD8E8), fontSize = 11.sp)
@@ -383,11 +383,20 @@ living colour.", color = Color.White, fontSize = 25.sp,
                 SectionTitle("Now playing", "QUEUE", fg, muted)
                 Spacer(Modifier.height(10.dp))
                 PlayerHero(current, playing, fg, muted, surface, accent)
-                TextButton(onClick = onShowQueue, modifier = Modifier.align(Alignment.End)) {
+                TextButton(onClick = onShowQueue, modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.End)) {
                     Text("View queue", color = accent)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, action: String, fg: Color, muted: Color) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        Text(action, color = muted, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
