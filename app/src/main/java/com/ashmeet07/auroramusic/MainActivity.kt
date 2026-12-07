@@ -3,6 +3,7 @@ package com.ashmeet07.auroramusic
 import android.Manifest
 import android.content.ContentUris
 import android.content.ComponentName
+import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,11 +50,15 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import org.json.JSONArray
+import org.json.JSONObject
 import com.google.common.util.concurrent.ListenableFuture
 
 private val AuroraTeal = Color(0xFF69E6D0)
 private val AuroraBlue = Color(0xFF5798F7)
 private val AuroraViolet = Color(0xFF9B7BFA)
+
+data class MusicPlaylist(val name: String, val trackIds: List<Long>)
 
 data class Track(
     val id: Long,
@@ -256,7 +262,7 @@ private fun AuroraApp(
                             tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
                             foreground, secondary, divider, onPlay
                         )
-                        Destination.PLAYLISTS -> PlaylistsScreen(foreground, secondary, surface)
+                        Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay)
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { dark = it }, foreground, secondary, surface, divider, accent
                         )
@@ -529,23 +535,124 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun PlaylistsScreen(fg: Color, muted: Color, surface: Color) {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+private fun PlaylistsScreen(
+    tracks: List<Track>, fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE) }
+    var playlists by remember { mutableStateOf(readPlaylists(prefs)) }
+    var showCreate by remember { mutableStateOf(false) }
+    var playlistName by remember { mutableStateOf("") }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Playlists", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("Collections for every mood", color = muted, fontSize = 12.sp)
+        Text("Your collections, saved on this device", color = muted, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
-        Surface(color = surface, shape = RoundedCornerShape(20.dp)) {
-            Row(Modifier.fillMaxWidth().clickable { }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Add, null, tint = AuroraTeal, modifier = Modifier.size(28.dp))
+        Surface(color = surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable {
+            playlistName = ""; selectedIds = emptySet(); showCreate = true
+        }) {
+            Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(26.dp))
                 Column(Modifier.padding(start = 13.dp)) {
                     Text("Create playlist", color = fg, fontWeight = FontWeight.SemiBold)
-                    Text("Build a collection from your music", color = muted, fontSize = 11.sp)
+                    Text("Choose songs from your library", color = muted, fontSize = 11.sp)
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Your collections will appear here", color = muted, fontSize = 13.sp)
+        Spacer(Modifier.height(16.dp))
+        if (playlists.isEmpty()) {
+            Text("No playlists yet. Create one and add your favourite tracks.", color = muted, fontSize = 13.sp)
+        } else {
+            LazyColumn {
+                items(playlists, key = { it.name }) { playlist ->
+                    val songs = playlist.trackIds.mapNotNull { id -> tracks.find { it.id == id } }
+                    Surface(color = surface, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.QueueMusic, null, tint = fg, modifier = Modifier.size(25.dp))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(playlist.name, color = fg, fontWeight = FontWeight.SemiBold)
+                                    Text("${songs.size} songs", color = muted, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = {
+                                    playlists = playlists.filterNot { it.name == playlist.name }
+                                    savePlaylists(prefs, playlists)
+                                }) { Icon(Icons.Default.DeleteOutline, "Delete playlist", tint = muted) }
+                            }
+                            songs.forEach { track ->
+                                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {})
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
+
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("New playlist") },
+            text = {
+                Column {
+                    OutlinedTextField(value = playlistName, onValueChange = { playlistName = it },
+                        label = { Text("Playlist name") }, singleLine = true)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Select songs", fontWeight = FontWeight.SemiBold)
+                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                        items(tracks, key = { it.id }) { track ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                selectedIds = if (track.id in selectedIds) selectedIds - track.id else selectedIds + track.id
+                            }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = track.id in selectedIds, onCheckedChange = { checked ->
+                                    selectedIds = if (checked) selectedIds + track.id else selectedIds - track.id
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, color = muted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = playlistName.trim()
+                    if (name.isNotEmpty() && playlists.none { it.name.equals(name, true) }) {
+                        playlists = playlists + MusicPlaylist(name, selectedIds.toList())
+                        savePlaylists(prefs, playlists)
+                        showCreate = false
+                    }
+                }, enabled = playlistName.isNotBlank()) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+private fun readPlaylists(context: Context): List<MusicPlaylist> {
+    val raw = context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).getString("playlists", "[]") ?: "[]"
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val ids = item.optJSONArray("tracks") ?: JSONArray()
+            MusicPlaylist(item.optString("name"), (0 until ids.length()).map { ids.optLong(it) })
+        }
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun savePlaylists(context: Context, playlists: List<MusicPlaylist>) {
+    val array = JSONArray()
+    playlists.forEach { playlist ->
+        val ids = JSONArray()
+        playlist.trackIds.forEach { ids.put(it) }
+        array.put(JSONObject().put("name", playlist.name).put("tracks", ids))
+    }
+    context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit()
+        .putString("playlists", array.toString()).apply()
 }
 
 @Composable
