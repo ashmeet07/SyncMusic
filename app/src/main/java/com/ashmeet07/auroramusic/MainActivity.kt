@@ -12,7 +12,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -92,6 +98,7 @@ class MainActivity : ComponentActivity() {
     private var selectedMusicFolder by mutableStateOf<String?>(null)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
+    private var scanJob: Job? = null
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let {
@@ -223,36 +230,57 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun scanMusic() {
-        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID
-        )
-        val found = mutableListOf<Track>()
-        contentResolver.query(
-            collection, projection, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null,
-            "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
-        )?.use { cursor: Cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-            val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                found += Track(
-                    id, cursor.getString(titleCol) ?: "Unknown title",
-                    cursor.getString(artistCol) ?: "Unknown artist",
-                    cursor.getString(albumCol) ?: "Unknown album",
-                    cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id),
-                    Uri.parse("content://media/external/audio/albumart/${cursor.getLong(albumIdCol)}")
-                )
+        scanJob?.cancel()
+        scanJob = lifecycleScope.launch {
+            val folderUri = selectedMusicFolder
+            val found = withContext(Dispatchers.IO) {
+                val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                val projection = arrayOf(
+                    MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
+                    MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
+                    MediaStore.Audio.Media.RELATIVE_PATH
+                ).takeIf { Build.VERSION.SDK_INT >= 29 }
+                    ?: arrayOf(
+                        MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+                        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
+                        MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID
+                    )
+                val folderPath = if (Build.VERSION.SDK_INT >= 29 && folderUri != null) {
+                    runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(folderUri)).substringAfter(':', "").trim('/') }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                } else null
+                val selection = if (folderPath != null) {
+                    "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?"
+                } else "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                val args = if (folderPath != null) arrayOf("$folderPath/%") else null
+                val result = mutableListOf<Track>()
+                contentResolver.query(
+                    collection, projection, selection, args,
+                    "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+                )?.use { cursor: Cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(idCol)
+                        result += Track(
+                            id, cursor.getString(titleCol) ?: "Unknown title",
+                            cursor.getString(artistCol) ?: "Unknown artist",
+                            cursor.getString(albumCol) ?: "Unknown album",
+                            cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id),
+                            Uri.parse("content://media/external/audio/albumart/${cursor.getLong(albumIdCol)}")
+                        )
+                    }
+                }
+                result
             }
+            tracks.clear()
+            tracks.addAll(found)
         }
-        tracks.clear()
-        tracks.addAll(found)
     }
 
     private fun playTrack(track: Track) {
@@ -289,6 +317,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        scanJob?.cancel()
         sleepTask?.let { mainHandler.removeCallbacks(it) }
         controllerFuture?.let { MediaController.releaseFuture(it) }
         player = null
@@ -326,11 +355,11 @@ private fun AuroraApp(
     var selectedFilter by remember { mutableStateOf("All") }
     var showQueue by remember { mutableStateOf(false) }
     val bg = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val surface = bg
+    val surface = if (dark) Color(0xFF101416) else Color(0xFFF2F5F5)
     val foreground = if (dark) Color.White else Color.Black
     val secondary = if (dark) Color(0xFF9A9A9A) else Color(0xFF737373)
     val divider = if (dark) Color(0xFF262626) else Color(0xFFEAEAEA)
-    val accent by animateColorAsState(foreground, label = "accent")
+    val accent = if (dark) AuroraTeal else Color(0xFF176B62)
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(
         background = bg, surface = surface, primary = Color.White,
@@ -439,12 +468,6 @@ private fun HomeScreen(
     onPlay: (Track) -> Unit, onFavorite: (Long) -> Unit,
     onShowQueue: () -> Unit, onScan: () -> Unit
 ) {
-    val transition = rememberInfiniteTransition(label = "aurora")
-    val drift by transition.animateFloat(
-        initialValue = 0.15f, targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "aurora drift"
-    )
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 18.dp)
     ) {
@@ -461,7 +484,7 @@ private fun HomeScreen(
             Spacer(Modifier.height(20.dp))
             Box(
                 Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp))
-                    .background(surface).padding(19.dp)
+                    .background(Brush.linearGradient(listOf(AuroraTeal.copy(alpha = 0.13f), AuroraBlue.copy(alpha = 0.10f), AuroraViolet.copy(alpha = 0.13f)))).padding(19.dp)
             ) {
                 Column(Modifier.align(Alignment.TopStart)) {
                     Text("YOUR MUSIC. YOUR MOMENT.", color = muted, fontSize = 9.sp,
@@ -603,8 +626,10 @@ private fun SearchScreen(
             singleLine = true, shape = RoundedCornerShape(18.dp)
         )
         Spacer(Modifier.height(12.dp))
-        val filtered = tracks.filter {
-            it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
+        val filtered = remember(tracks, query) {
+            if (query.isBlank()) tracks else tracks.filter {
+                it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
+            }
         }
         LazyColumn {
             items(filtered, key = { it.id }) { track ->
@@ -629,7 +654,14 @@ private fun LibraryScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
-        val shown = if (filter == "Favorites") tracks.filter { it.id in favorites } else tracks
+        val shown = remember(tracks, favorites, filter) {
+            when (filter) {
+                "Favorites" -> tracks.filter { it.id in favorites }
+                "Albums" -> tracks.distinctBy { it.album.lowercase() }
+                "Artists" -> tracks.distinctBy { it.artist.lowercase() }
+                else -> tracks
+            }
+        }
         LazyColumn {
             items(shown, key = { it.id }) { track ->
                 TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {})
