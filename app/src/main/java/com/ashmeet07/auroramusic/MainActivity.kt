@@ -123,6 +123,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val restorePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            try {
+                val backup = contentResolver.openInputStream(it)?.bufferedReader()?.use { reader ->
+                    JSONObject(reader.readText())
+                } ?: throw IllegalStateException("Unable to read backup")
+                val restoredFavorites = backup.optJSONArray("favorites")?.let { array ->
+                    (0 until array.length()).mapNotNull { index -> array.optString(index).toLongOrNull() }.toSet()
+                } ?: emptySet()
+                val restoredPlaylists = backup.optString("playlists", "[]")
+                val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
+                playbackSpeed = backup.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
+                playCount = backup.optInt("playCount", 0).coerceAtLeast(0)
+                favoriteIds.clear()
+                favoriteIds.addAll(restoredFavorites)
+                prefs.edit()
+                    .putStringSet("favorites", restoredFavorites.map { id -> id.toString() }.toSet())
+                    .putString("playlists", restoredPlaylists)
+                    .putFloat("playback_speed", playbackSpeed)
+                    .putInt("play_count", playCount)
+                    .putBoolean("theme_dark", backup.optBoolean("themeDark", true))
+                    .apply()
+                android.widget.Toast.makeText(this, "Aurora backup restored", android.widget.Toast.LENGTH_SHORT).show()
+                recreate()
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(this, "This backup file could not be restored", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun openSystemEqualizer() {
         val intent = android.content.Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
             .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, packageName)
@@ -195,6 +225,7 @@ class MainActivity : ComponentActivity() {
                 onEqualizer = { openSystemEqualizer() },
                 onLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream")) },
                 onBackup = { backupPicker.launch("aurora-backup.json") },
+                onRestore = { restorePicker.launch(arrayOf("application/json", "text/*")) },
                 onSleepTimer = { minutes ->
                     sleepTask?.let { mainHandler.removeCallbacks(it) }
                     if (minutes > 0) {
@@ -349,7 +380,8 @@ private fun AuroraApp(
     onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit,
     onLyrics: () -> Unit,
-    onBackup: () -> Unit
+    onBackup: () -> Unit,
+    onRestore: () -> Unit
 ) {
     val context = LocalContext.current
     var dark by remember { mutableStateOf(context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).getBoolean("theme_dark", true)) }
@@ -403,7 +435,7 @@ private fun AuroraApp(
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
-                            selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup
+                            selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
                     }
                 }
@@ -820,7 +852,7 @@ private fun SettingsScreen(
     surface: Color, divider: Color, accent: Color,
     playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
     playCount: Int, selectedMusicFolder: String?, onChooseFolder: () -> Unit,
-    onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit
+    onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
 ) {
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
@@ -855,7 +887,8 @@ private fun SettingsScreen(
                 SettingLine(Icons.Default.Folder, "Music folders", selectedMusicFolder?.substringAfterLast(":") ?: "Choose a music folder", fg, muted, onChooseFolder)
                 SettingLine(Icons.Default.Lyrics, "Lyrics", "Choose a local lyrics file", fg, muted, onLyrics)
                 SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted)
-                SettingLine(Icons.Default.Backup, "Backup & restore", "Export favorites, playlists and settings", fg, muted, onBackup)
+                SettingLine(Icons.Default.Backup, "Export backup", "Save favorites, playlists and settings", fg, muted, onBackup)
+                SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported Aurora backup", fg, muted, onRestore)
             }
             Spacer(Modifier.height(18.dp))
             Text("AURORA MUSIC  •  VERSION 0.2.0", color = muted, fontSize = 9.sp,
