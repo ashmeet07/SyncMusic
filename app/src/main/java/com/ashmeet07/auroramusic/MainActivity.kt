@@ -540,7 +540,7 @@ private fun PlaylistsScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE) }
-    var playlists by remember { mutableStateOf(readPlaylists(prefs)) }
+    var playlists by remember { mutableStateOf(readPlaylists(context)) }
     var showCreate by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
@@ -577,7 +577,7 @@ private fun PlaylistsScreen(
                                 }
                                 IconButton(onClick = {
                                     playlists = playlists.filterNot { it.name == playlist.name }
-                                    savePlaylists(prefs, playlists)
+                                    savePlaylists(context, playlists)
                                 }) { Icon(Icons.Default.DeleteOutline, "Delete playlist", tint = muted) }
                             }
                             songs.forEach { track ->
