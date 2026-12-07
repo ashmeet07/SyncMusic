@@ -2,6 +2,7 @@ package com.ashmeet07.auroramusic
 
 import android.Manifest
 import android.content.ContentUris
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
@@ -45,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 
 private val AuroraTeal = Color(0xFF69E6D0)
 private val AuroraBlue = Color(0xFF5798F7)
@@ -66,7 +69,9 @@ private enum class Destination(val label: String) {
 }
 
 class MainActivity : ComponentActivity() {
-    private lateinit var player: ExoPlayer
+    private var player: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var pendingTrack: Track? = null
     private val tracks = mutableStateListOf<Track>()
     private val favoriteIds = mutableStateListOf<Long>()
     private var currentTrack by mutableStateOf<Track?>(null)
@@ -81,7 +86,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        player = ExoPlayer.Builder(this).build()
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync()
+        controllerFuture?.addListener({
+            try {
+                player = controllerFuture?.get()
+                pendingTrack?.let { playTrack(it) }
+                pendingTrack = null
+            } catch (_: Exception) { }
+        }, ContextCompat.getMainExecutor(this))
         favoriteIds.addAll(getSharedPreferences("aurora_library", MODE_PRIVATE).getStringSet("favorites", emptySet())?.mapNotNull { it.toLongOrNull() } ?: emptyList())
         permissionGranted = hasAudioPermission()
         setContent {
@@ -157,15 +170,18 @@ class MainActivity : ComponentActivity() {
 
     private fun playTrack(track: Track) {
         currentTrack = track
-        player.setMediaItem(MediaItem.fromUri(track.uri))
-        player.prepare()
-        player.play()
+        val controller = player
+        if (controller == null) { pendingTrack = track; return }
+        controller.setMediaItem(MediaItem.fromUri(track.uri))
+        controller.prepare()
+        controller.play()
         isPlaying = true
     }
 
     private fun togglePlayback() {
-        if (player.isPlaying) player.pause() else if (currentTrack != null) player.play()
-        isPlaying = player.isPlaying
+        val controller = player ?: return
+        if (controller.isPlaying) controller.pause() else if (currentTrack != null) controller.play()
+        isPlaying = controller.isPlaying
     }
 
     private fun playNext() {
@@ -179,7 +195,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        player.release()
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        player = null
         super.onDestroy()
     }
 }
