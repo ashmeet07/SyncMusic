@@ -70,7 +70,8 @@ data class Track(
     val album: String,
     val duration: Long,
     val uri: Uri,
-    val artworkUri: Uri? = null
+    val artworkUri: Uri? = null,
+    val folder: String = "Unknown folder"
 )
 
 private enum class Destination(val label: String) {
@@ -260,6 +261,7 @@ class MainActivity : ComponentActivity() {
                     val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                     val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+                    val folderCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
                     while (cursor.moveToNext()) {
                         val id = cursor.getLong(idCol)
                         result += Track(
@@ -267,7 +269,8 @@ class MainActivity : ComponentActivity() {
                             cursor.getString(artistCol) ?: "Unknown artist",
                             cursor.getString(albumCol) ?: "Unknown album",
                             cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id),
-                            Uri.parse("content://media/external/audio/albumart/${cursor.getLong(albumIdCol)}")
+                            Uri.parse("content://media/external/audio/albumart/${cursor.getLong(albumIdCol)}"),
+                            if (folderCol >= 0) cursor.getString(folderCol)?.trimEnd('/') ?: "Unknown folder" else "Unknown folder"
                         )
                     }
                 }
@@ -666,12 +669,26 @@ private fun LibraryScreen(
                 "Favorites" -> trackSnapshot.filter { it.id in favorites }
                 "Albums" -> trackSnapshot.distinctBy { it.album.lowercase() }
                 "Artists" -> trackSnapshot.distinctBy { it.artist.lowercase() }
+                "Folders" -> trackSnapshot.distinctBy { it.folder.lowercase() }
                 else -> trackSnapshot
             }
         }
         LazyColumn {
             items(shown, key = { it.id }) { track ->
-                TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {})
+                val title = when (filter) {
+                    "Albums" -> track.album
+                    "Artists" -> track.artist
+                    "Folders" -> track.folder.substringAfterLast('/').ifBlank { track.folder }
+                    else -> null
+                }
+                val subtitle = when (filter) {
+                    "Albums" -> track.artist
+                    "Artists" -> "${trackSnapshot.count { it.artist == track.artist }} tracks"
+                    "Folders" -> "${track.folder} • ${trackSnapshot.count { it.folder == track.folder }} tracks"
+                    else -> null
+                }
+                TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {},
+                    displayTitle = title, displaySubtitle = subtitle)
             }
         }
     }
@@ -915,7 +932,8 @@ private fun SettingLine(
 @Composable
 private fun TrackRow(
     track: Track, selected: Boolean, fg: Color, muted: Color, divider: Color,
-    onClick: () -> Unit, trailing: @Composable () -> Unit
+    onClick: () -> Unit, trailing: @Composable () -> Unit,
+    displayTitle: String? = null, displaySubtitle: String? = null
 ) {
     Column {
         Row(
@@ -924,10 +942,10 @@ private fun TrackRow(
         ) {
             TrackArtwork(track, Modifier.size(52.dp), RoundedCornerShape(9.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
-                Text(track.title, color = if (selected) AuroraTeal else fg,
+                Text(displayTitle ?: track.title, color = if (selected) AuroraTeal else fg,
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, color = muted, fontSize = 11.sp,
+                Text(displaySubtitle ?: track.artist, color = muted, fontSize = 11.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(formatDuration(track.duration), color = muted, fontSize = 10.sp)
