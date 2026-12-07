@@ -68,6 +68,7 @@ private enum class Destination(val label: String) {
 class MainActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
     private val tracks = mutableStateListOf<Track>()
+    private val favoriteIds = mutableStateListOf<Long>()
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
     private var permissionGranted by mutableStateOf(false)
@@ -81,10 +82,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         player = ExoPlayer.Builder(this).build()
+        favoriteIds.addAll(getSharedPreferences("aurora_library", MODE_PRIVATE).getStringSet("favorites", emptySet())?.mapNotNull { it.toLongOrNull() } ?: emptyList())
         permissionGranted = hasAudioPermission()
         setContent {
             AuroraApp(
                 tracks = tracks,
+                favorites = favoriteIds,
+                onFavorite = { id ->
+                    if (id in favoriteIds) favoriteIds.remove(id) else favoriteIds.add(id)
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
+                        .putStringSet("favorites", favoriteIds.map { it.toString() }.toSet()).apply()
+                },
                 currentTrack = currentTrack,
                 isPlaying = isPlaying,
                 onScan = { requestOrScan() },
@@ -180,6 +188,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AuroraApp(
     tracks: List<Track>,
+    favorites: List<Long>,
+    onFavorite: (Long) -> Unit,
     currentTrack: Track?,
     isPlaying: Boolean,
     onScan: () -> Unit,
@@ -191,7 +201,6 @@ private fun AuroraApp(
     var dark by remember { mutableStateOf(true) }
     var destination by remember { mutableStateOf(Destination.HOME) }
     var query by remember { mutableStateOf("") }
-    var favorites by remember { mutableStateOf(setOf<Long>()) }
     var selectedFilter by remember { mutableStateOf("All") }
     var showQueue by remember { mutableStateOf(false) }
     val bg = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
@@ -219,7 +228,7 @@ private fun AuroraApp(
                         Destination.HOME -> HomeScreen(
                             tracks, currentTrack, isPlaying, favorites, foreground, secondary,
                             surface, divider, accent, onPlay,
-                            onFavorite = { id -> favorites = if (id in favorites) favorites - id else favorites + id },
+                            onFavorite = onFavorite,
                             onShowQueue = { showQueue = true }, onScan = onScan
                         )
                         Destination.SEARCH -> SearchScreen(
@@ -227,7 +236,7 @@ private fun AuroraApp(
                             onPlay
                         )
                         Destination.LIBRARY -> LibraryScreen(
-                            tracks, favorites, selectedFilter, { selectedFilter = it },
+                            tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
                             foreground, secondary, divider, onPlay
                         )
                         Destination.PLAYLISTS -> PlaylistsScreen(foreground, secondary, surface)
