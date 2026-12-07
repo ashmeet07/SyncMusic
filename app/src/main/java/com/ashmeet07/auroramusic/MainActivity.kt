@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
             try { contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             selectedMusicFolder = it.toString()
             getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("music_folder", it.toString()).apply()
+            if (hasAudioPermission()) scanMusic()
         }
     }
     private val lyricsPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
