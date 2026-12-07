@@ -88,8 +88,46 @@ class MainActivity : ComponentActivity() {
     private var isPlaying by mutableStateOf(false)
     private var permissionGranted by mutableStateOf(false)
     private var playbackSpeed by mutableStateOf(1f)
+    private var playCount by mutableStateOf(0)
+    private var selectedMusicFolder by mutableStateOf<String?>(null)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
+
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let {
+            try { contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            selectedMusicFolder = it.toString()
+            getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("music_folder", it.toString()).apply()
+        }
+    }
+    private val lyricsPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            try { contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("lyrics_uri", it.toString()).apply()
+            android.widget.Toast.makeText(this, "Lyrics file linked to this device", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    private val backupPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri?.let {
+            val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
+            val backup = JSONObject()
+                .put("favorites", JSONArray(favoriteIds.map { id -> id.toString() }))
+                .put("playlists", prefs.getString("playlists", "[]"))
+                .put("playbackSpeed", playbackSpeed)
+                .put("playCount", playCount)
+                .put("themeDark", prefs.getBoolean("theme_dark", true))
+            contentResolver.openOutputStream(it)?.bufferedWriter()?.use { writer -> writer.write(backup.toString(2)) }
+            android.widget.Toast.makeText(this, "Aurora backup exported", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openSystemEqualizer() {
+        val intent = android.content.Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
+            .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+            .putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
+        if (intent.resolveActivity(packageManager) != null) startActivity(intent)
+        else android.widget.Toast.makeText(this, "No system equalizer is available on this device", android.widget.Toast.LENGTH_LONG).show()
+    }
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -117,6 +155,9 @@ class MainActivity : ComponentActivity() {
                 pendingTrack = null
             } catch (_: Exception) { }
         }, ContextCompat.getMainExecutor(this))
+        playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
+        playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
+        selectedMusicFolder = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("music_folder", null)
         favoriteIds.addAll(getSharedPreferences("aurora_library", MODE_PRIVATE).getStringSet("favorites", emptySet())?.mapNotNull { it.toLongOrNull() } ?: emptyList())
         permissionGranted = hasAudioPermission()
         setContent {
@@ -131,12 +172,26 @@ class MainActivity : ComponentActivity() {
                 currentTrack = currentTrack,
                 isPlaying = isPlaying,
                 onScan = { requestOrScan() },
-                onPlay = { playTrack(it) },
+                onPlay = { track ->
+                    playCount += 1
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
+                    playTrack(track)
+                },
                 onToggle = { togglePlayback() },
                 onNext = { playNext() },
                 onPrevious = { playPrevious() },
                 playbackSpeed = playbackSpeed,
-                onSpeedChange = { speed -> playbackSpeed = speed; player?.setPlaybackSpeed(speed) },
+                onSpeedChange = { speed ->
+                    playbackSpeed = speed
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putFloat("playback_speed", speed).apply()
+                    player?.setPlaybackSpeed(speed)
+                },
+                playCount = playCount,
+                selectedMusicFolder = selectedMusicFolder,
+                onChooseFolder = { folderPicker.launch(null) },
+                onEqualizer = { openSystemEqualizer() },
+                onLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream")) },
+                onBackup = { backupPicker.launch("aurora-backup.json") },
                 onSleepTimer = { minutes ->
                     sleepTask?.let { mainHandler.removeCallbacks(it) }
                     if (minutes > 0) {
@@ -256,9 +311,16 @@ private fun AuroraApp(
     onPrevious: () -> Unit,
     playbackSpeed: Float,
     onSpeedChange: (Float) -> Unit,
-    onSleepTimer: (Long) -> Unit
+    onSleepTimer: (Long) -> Unit,
+    playCount: Int,
+    selectedMusicFolder: String?,
+    onChooseFolder: () -> Unit,
+    onEqualizer: () -> Unit,
+    onLyrics: () -> Unit,
+    onBackup: () -> Unit
 ) {
-    var dark by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    var dark by remember { mutableStateOf(context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).getBoolean("theme_dark", true)) }
     var destination by remember { mutableStateOf(Destination.HOME) }
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
@@ -282,7 +344,10 @@ private fun AuroraApp(
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Header(
                         dark = dark, foreground = foreground, secondary = secondary,
-                        onTheme = { dark = !dark }, onScan = onScan
+                        onTheme = {
+                            dark = !dark
+                            context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", dark).apply()
+                        }, onScan = onScan
                     )
                     when (destination) {
                         Destination.HOME -> HomeScreen(
@@ -302,7 +367,8 @@ private fun AuroraApp(
                         Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay)
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { dark = it }, foreground, secondary, surface, divider, accent,
-                            playbackSpeed, onSpeedChange, onSleepTimer
+                            playbackSpeed, onSpeedChange, onSleepTimer, playCount,
+                            selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup
                         )
                     }
                 }
@@ -660,7 +726,7 @@ private fun PlaylistsScreen(
                     val name = playlistName.trim()
                     if (name.isNotEmpty() && playlists.none { it.name.equals(name, true) }) {
                         playlists = playlists + MusicPlaylist(name, selectedIds.toList())
-                        savePlaylists(prefs, playlists)
+                        savePlaylists(context, playlists)
                         showCreate = false
                     }
                 }, enabled = playlistName.isNotBlank()) { Text("Create") }
@@ -697,7 +763,9 @@ private fun savePlaylists(context: Context, playlists: List<MusicPlaylist>) {
 private fun SettingsScreen(
     dark: Boolean, onDark: (Boolean) -> Unit, fg: Color, muted: Color,
     surface: Color, divider: Color, accent: Color,
-    playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit
+    playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
+    playCount: Int, selectedMusicFolder: String?, onChooseFolder: () -> Unit,
+    onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit
 ) {
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
@@ -721,7 +789,7 @@ private fun SettingsScreen(
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("PLAYBACK", surface, fg, muted) {
-                SettingLine(Icons.Default.GraphicEq, "Equalizer", "Presets and custom sound profiles", fg, muted)
+                SettingLine(Icons.Default.GraphicEq, "Equalizer", "Open your device audio equalizer", fg, muted, onEqualizer)
                 SettingLine(Icons.Default.Sync, "Crossfade", "Configure track transitions", fg, muted)
                 SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Device capability information", fg, muted)
                 SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
@@ -729,10 +797,10 @@ private fun SettingsScreen(
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("LIBRARY & PRIVACY", surface, fg, muted) {
-                SettingLine(Icons.Default.Folder, "Music folders", "Manage local library access", fg, muted)
-                SettingLine(Icons.Default.Lyrics, "Lyrics", "Embedded and local LRC files", fg, muted)
-                SettingLine(Icons.Default.BarChart, "Listening statistics", "Your listening activity", fg, muted)
-                SettingLine(Icons.Default.Backup, "Backup & restore", "Export playlists and preferences", fg, muted)
+                SettingLine(Icons.Default.Folder, "Music folders", selectedMusicFolder?.substringAfterLast(":") ?: "Choose a music folder", fg, muted, onChooseFolder)
+                SettingLine(Icons.Default.Lyrics, "Lyrics", "Choose a local lyrics file", fg, muted, onLyrics)
+                SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted)
+                SettingLine(Icons.Default.Backup, "Backup & restore", "Export favorites, playlists and settings", fg, muted, onBackup)
             }
             Spacer(Modifier.height(18.dp))
             Text("AURORA MUSIC  •  VERSION 0.2.0", color = muted, fontSize = 9.sp,
