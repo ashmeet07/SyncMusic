@@ -864,7 +864,7 @@ private fun SettingLine(
     icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
     fg: Color, muted: Color, onClick: (() -> Unit)? = null
 ) {
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick?.invoke() } else Modifier).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = muted, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
