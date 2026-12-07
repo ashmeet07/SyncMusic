@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import org.json.JSONArray
@@ -103,6 +104,15 @@ class MainActivity : ComponentActivity() {
         controllerFuture?.addListener({
             try {
                 player = controllerFuture?.get()
+                player?.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(playing: Boolean) {
+                        isPlaying = playing
+                    }
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        val uri = mediaItem?.localConfiguration?.uri ?: return
+                        currentTrack = tracks.firstOrNull { it.uri == uri }
+                    }
+                })
                 pendingTrack?.let { playTrack(it) }
                 pendingTrack = null
             } catch (_: Exception) { }
@@ -200,7 +210,14 @@ class MainActivity : ComponentActivity() {
             .setAlbumTitle(track.album)
             .setArtworkUri(track.artworkUri)
             .build()
-        controller.setMediaItem(MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build())
+        val queue = tracks.map { item ->
+            val itemMetadata = MediaMetadata.Builder()
+                .setTitle(item.title).setArtist(item.artist).setAlbumTitle(item.album)
+                .setArtworkUri(item.artworkUri).build()
+            MediaItem.Builder().setUri(item.uri).setMediaMetadata(itemMetadata).build()
+        }
+        val startIndex = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        controller.setMediaItems(queue, startIndex, 0L)
         controller.prepare()
         controller.play()
         isPlaying = true
