@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import org.json.JSONArray
@@ -193,7 +194,13 @@ class MainActivity : ComponentActivity() {
         currentTrack = track
         val controller = player
         if (controller == null) { pendingTrack = track; return }
-        controller.setMediaItem(MediaItem.fromUri(track.uri))
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album)
+            .setArtworkUri(track.artworkUri)
+            .build()
+        controller.setMediaItem(MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build())
         controller.prepare()
         controller.play()
         isPlaying = true
@@ -216,6 +223,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        sleepTask?.let { mainHandler.removeCallbacks(it) }
         controllerFuture?.let { MediaController.releaseFuture(it) }
         player = null
         super.onDestroy()
