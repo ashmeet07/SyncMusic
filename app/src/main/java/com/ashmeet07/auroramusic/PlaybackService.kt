@@ -359,7 +359,10 @@ class PlaybackService : MediaSessionService() {
                         handoffActive = false
                         cancelCrossfade()
                         player.setPauseAtEndOfMediaItems(false)
-                        player.seekToNextMediaItem()
+                        // The primary timeline already points at nextIndex; retry that item
+                        // rather than advancing again and accidentally skipping a track.
+                        player.seekTo(nextIndex, 0L)
+                        player.prepare()
                         player.play()
                     }
                 }
