@@ -119,6 +119,10 @@ class PlaybackService : MediaSessionService() {
 
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
                 runCatching { transitionPlayer?.setPlaybackParameters(playbackParameters) }
+                if (crossfadeActive) {
+                    crossfadeDurationMs = (2_000f / playbackParameters.speed.coerceAtLeast(0.1f))
+                        .toLong().coerceAtLeast(250L)
+                }
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -233,7 +237,8 @@ class PlaybackService : MediaSessionService() {
         }
 
         if (crossfadeActive) {
-            val fraction = ((SystemClock.elapsedRealtime() - crossfadeStartedAt) / 2_000f).coerceIn(0f, 1f)
+            val fraction = ((SystemClock.elapsedRealtime() - crossfadeStartedAt) /
+                crossfadeDurationMs.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
             val angle = fraction * (PI / 2.0)
             player.volume = cos(angle).toFloat()
             transitionPlayer?.volume = sin(angle).toFloat()
