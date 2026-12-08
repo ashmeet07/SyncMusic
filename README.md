@@ -7,7 +7,7 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 ### Music library
 - Scans local audio with Android MediaStore and keeps the scan off the UI thread.
 - Supports a selected music folder on Android 10+ and can rescan after folder changes.
-- Search by song, artist and album; library filters for all tracks, favorites, albums, artists and folders.
+- Search by song, artist and album; All, Favorites, Albums, Artists and Folders views, with group drill-down and play-group actions.
 - Local album artwork with a fallback image.
 - Editable local title/artist/album display overrides from the full player; original audio file tags are not rewritten.
 - Persistent favorites and editable local playlists, including play-all, add/remove tracks and delete.
