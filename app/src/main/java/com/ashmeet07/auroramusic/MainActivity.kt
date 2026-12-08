@@ -657,15 +657,16 @@ class MainActivity : ComponentActivity() {
 
     private fun syncQueueFromPlayer() {
         val controller = player ?: return
+        val tracksByUri = tracks.associateBy { it.uri }
         val restored = (0 until controller.mediaItemCount).mapNotNull { index ->
             val uri = controller.getMediaItemAt(index).localConfiguration?.uri ?: return@mapNotNull null
-            tracks.firstOrNull { it.uri == uri }
+            tracksByUri[uri]
         }
         if (restored.isNotEmpty()) {
             queueTracks.clear()
             queueTracks.addAll(restored)
             val currentUri = controller.currentMediaItem?.localConfiguration?.uri
-            currentTrack = tracks.firstOrNull { it.uri == currentUri } ?: currentTrack
+            currentTrack = tracksByUri[currentUri] ?: currentTrack
             currentPosition = controller.currentPosition.coerceAtLeast(0L)
             loadLyricsForTrack(currentTrack)
         }
