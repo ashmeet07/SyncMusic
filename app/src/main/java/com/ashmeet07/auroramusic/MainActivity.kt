@@ -858,6 +858,8 @@ private fun FullPlayerScreen(
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onQueue: () -> Unit
 ) {
     val activeLyric = lyrics.lastOrNull { it.timeMs <= position }
+    var isSeeking by remember(track.id) { mutableStateOf(false) }
+    var seekFraction by remember(track.id) { mutableFloatStateOf(if (track.duration > 0) position.toFloat() / track.duration else 0f) }
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.98f)).padding(horizontal = 24.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = foreground) }
@@ -871,8 +873,12 @@ private fun FullPlayerScreen(
         Text(track.artist, color = muted, fontSize = 14.sp, maxLines = 1)
         Spacer(Modifier.height(14.dp))
         Slider(
-            value = if (track.duration > 0) (position.toFloat() / track.duration).coerceIn(0f, 1f) else 0f,
-            onValueChange = { onSeek((it * track.duration).toLong()) },
+            value = if (isSeeking) seekFraction.coerceIn(0f, 1f) else if (track.duration > 0) (position.toFloat() / track.duration).coerceIn(0f, 1f) else 0f,
+            onValueChange = { isSeeking = true; seekFraction = it },
+            onValueChangeFinished = {
+                onSeek((seekFraction.coerceIn(0f, 1f) * track.duration).toLong())
+                isSeeking = false
+            },
             enabled = track.duration > 0
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
