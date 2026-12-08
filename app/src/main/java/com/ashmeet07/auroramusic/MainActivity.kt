@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     private var plainLyrics by mutableStateOf("")
     private var permissionGranted by mutableStateOf(false)
     private var playbackSpeed by mutableStateOf(1f)
+    private var appIconStyle by mutableStateOf("dark")
     private var playCount by mutableStateOf(0)
     private var selectedMusicFolder by mutableStateOf<String?>(null)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -169,6 +170,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun toggleLauncherIcon() {
+        appIconStyle = if (appIconStyle == "dark") "teal" else "dark"
+        getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("app_icon_style", appIconStyle).apply()
+        applyLauncherIcon(appIconStyle)
+        android.widget.Toast.makeText(this, "Launcher icon updated", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun applyLauncherIcon(style: String) {
+        val dark = ComponentName(this, "$packageName.AuroraDarkIcon")
+        val teal = ComponentName(this, "$packageName.AuroraTealIcon")
+        val enableDark = if (style == "dark") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        val enableTeal = if (style == "teal") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        packageManager.setComponentEnabledSetting(dark, enableDark, PackageManager.DONT_KILL_APP)
+        packageManager.setComponentEnabledSetting(teal, enableTeal, PackageManager.DONT_KILL_APP)
+    }
+
     private fun openSystemEqualizer() {
         val intent = android.content.Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
             .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, packageName)
@@ -214,6 +231,8 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) { }
         }, ContextCompat.getMainExecutor(this))
         playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
+        appIconStyle = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("app_icon_style", "dark") ?: "dark"
+        applyLauncherIcon(appIconStyle)
         playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
         selectedMusicFolder = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("music_folder", null)
         getSharedPreferences("aurora_library", MODE_PRIVATE).getString("lyrics_uri", null)?.let { saved -> runCatching { loadLyrics(Uri.parse(saved)) } }
@@ -251,6 +270,8 @@ class MainActivity : ComponentActivity() {
                     player?.setPlaybackSpeed(speed)
                 },
                 playCount = playCount,
+                appIconStyle = appIconStyle,
+                onAppIconChange = { toggleLauncherIcon() },
                 queueTracks = queueTracks,
                 currentPosition = currentPosition,
                 shuffleEnabled = shuffleEnabled,
@@ -456,6 +477,7 @@ private fun AuroraApp(
     onSpeedChange: (Float) -> Unit,
     onSleepTimer: (Long) -> Unit,
     playCount: Int,
+    appIconStyle: String, onAppIconChange: () -> Unit,
     queueTracks: List<Track>, currentPosition: Long, shuffleEnabled: Boolean, repeatMode: Int,
     lyricLines: List<LyricLine>, plainLyrics: String,
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
@@ -520,6 +542,7 @@ private fun AuroraApp(
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
+                            appIconStyle, onAppIconChange,
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
                     }
@@ -1024,7 +1047,8 @@ private fun SettingsScreen(
     dark: Boolean, onDark: (Boolean) -> Unit, fg: Color, muted: Color,
     surface: Color, divider: Color, accent: Color,
     playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
-    playCount: Int, selectedMusicFolder: String?, onChooseFolder: () -> Unit,
+    playCount: Int, appIconStyle: String, onAppIconChange: () -> Unit,
+    selectedMusicFolder: String?, onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
 ) {
     var showSpeedDialog by remember { mutableStateOf(false) }
@@ -1044,7 +1068,7 @@ private fun SettingsScreen(
                     Switch(checked = dark, onCheckedChange = onDark)
                 }
                 
-                SettingLine(Icons.Default.Apps, "App icon", "Aurora monochrome launcher icon is active", fg, muted)
+                SettingLine(Icons.Default.Apps, "App icon", "${if (appIconStyle == "dark") "Monochrome black" else "Aurora teal"} • Tap to switch", fg, muted, onAppIconChange)
                 SettingLine(Icons.Default.AutoAwesome, "Visualizer", "Audio-reactive visualization is not available yet", fg, muted)
             }
             Spacer(Modifier.height(14.dp))
