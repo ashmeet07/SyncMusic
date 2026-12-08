@@ -313,10 +313,10 @@ private fun SyncMusicApp(
     val systemDark = isSystemInDarkTheme()
     val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
     val darkTheme = systemDark
-    val Ink = if (darkTheme) Color(0xFF080B10) else Color(0xFFF5F8FC)
-    val RaisedInk = if (darkTheme) Color(0xFF111821) else Color(0xFFFFFFFF)
-    val MainText = if (darkTheme) Color(0xFFF3F8FC) else Color(0xFF111923)
-    val MutedText = if (darkTheme) Color(0xFF8997A6) else Color(0xFF657382)
+    val Ink = if (darkTheme) Color(0xFF000000) else Color(0xFFF2EBDD)
+    val RaisedInk = if (darkTheme) Color(0xFF0B0B0B) else Color(0xFFFAF6EE)
+    val MainText = if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF28231B)
+    val MutedText = if (darkTheme) Color(0xFF9A9A9A) else Color(0xFF817767)
     val likedIds = remember(preferences) {
         mutableStateListOf<Long>().apply {
             addAll(preferences.getStringSet("favorites", mutableSetOf()).orEmpty().mapNotNull { it.toLongOrNull() })
@@ -372,7 +372,7 @@ private fun SyncMusicApp(
         tertiary = NeonGreen, onTertiary = Color(0xFF002015),
         background = Ink, onBackground = MainText,
         surface = RaisedInk, onSurface = MainText,
-        surfaceVariant = Color(0xFF1B2937), onSurfaceVariant = Color(0xFFB0BDCA),
+        surfaceVariant = Color(0xFF151515), onSurfaceVariant = Color(0xFFBDBDBD),
         outline = Color.Transparent
     ) else lightColorScheme(
         primary = Color(0xFF007ACB), onPrimary = Color.White,
@@ -380,7 +380,7 @@ private fun SyncMusicApp(
         tertiary = Color(0xFF008A55), onTertiary = Color.White,
         background = Ink, onBackground = MainText,
         surface = RaisedInk, onSurface = MainText,
-        surfaceVariant = Color(0xFFE7EEF5), onSurfaceVariant = Color(0xFF4D5B68),
+        surfaceVariant = Color(0xFFE8DFD0), onSurfaceVariant = Color(0xFF62594D),
         outline = Color.Transparent
     )
     SideEffect {
@@ -426,7 +426,7 @@ private fun SyncMusicApp(
                     Row(
                         Modifier.weight(1f).height(48.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(RaisedInk.copy(alpha = if (darkTheme) 0.88f else 0.96f))
+                            .background(RaisedInk.copy(alpha = if (darkTheme) 0.82f else 0.86f))
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -908,32 +908,42 @@ private fun TrackRow(
 }
 
 @Composable
-private fun AlphabetRail(width: androidx.compose.ui.unit.Dp = 24.dp, onLetter: (Char) -> Unit) {
+private fun AlphabetRail(width: androidx.compose.ui.unit.Dp = 22.dp, onLetter: (Char) -> Unit) {
+    val letters = ('A'..'Z').toList() + '#'
     Column(
-        Modifier.width(width).fillMaxHeight().padding(start = 3.dp).pointerInput(onLetter) {
-            detectDragGestures { change, _ ->
-                val fraction = (change.position.y / size.height).coerceIn(0f, 0.999f)
-                val index = (fraction * 27).toInt()
-                onLetter(if (index >= 26) '#' else ('A'.code + index).toChar())
-                change.consume()
-            }
-        },
+        Modifier
+            .width(width)
+            .heightIn(max = 286.dp)
+            .fillMaxHeight()
+            .padding(vertical = 8.dp)
+            .pointerInput(onLetter) {
+                detectDragGestures { change, _ ->
+                    val fraction = (change.position.y / size.height).coerceIn(0f, 0.999f)
+                    val index = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                    onLetter(letters[index])
+                    change.consume()
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly
     ) {
-        ('A'..'Z').forEach { letter ->
+        letters.forEachIndexed { index, letter ->
+            val curve = kotlin.math.sin((index.toFloat() / (letters.lastIndex).coerceAtLeast(1)) * Math.PI).toFloat()
             Box(
-                Modifier.weight(1f).fillMaxWidth().clickable { onLetter(letter) },
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .offset(x = (curve * 5f).dp)
+                    .clickable { onLetter(letter) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(letter.toString(), color = ElectricBlue, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    letter.toString(),
+                    color = if (letter == '#') SignalOrange else ElectricBlue,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
-        }
-        Box(
-            Modifier.weight(1f).fillMaxWidth().clickable { onLetter('#') },
-            contentAlignment = Alignment.Center
-        ) {
-            Text("#", color = SignalOrange, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -1001,8 +1011,9 @@ private fun PlayerBar(
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                            (if (MaterialTheme.colorScheme.background == Color.Black) Color(0xFF161616) else Color(0xFFFFFCF5)).copy(alpha = 0.90f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                            (if (MaterialTheme.colorScheme.background == Color.Black) Color(0xFF252525) else Color(0xFFE8DDCA)).copy(alpha = 0.72f)
                         )
                     )
                 )
@@ -1067,6 +1078,21 @@ private fun PlayerBar(
                 )
             }
 
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.24f),
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) {
             Slider(
                 value = if (isDraggingSlider) sliderProgress else progress,
                 onValueChange = {
@@ -1086,6 +1112,7 @@ private fun PlayerBar(
                     inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
                 )
             )
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
