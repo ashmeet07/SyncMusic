@@ -33,6 +33,7 @@ class PlaybackService : MediaSessionService() {
     private var crossfadeStartedAt = 0L
     private var crossfadeActive = false
     private var handoffActive = false
+    private var handoffRunnable: Runnable? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -238,12 +239,17 @@ class PlaybackService : MediaSessionService() {
                             preparedNextIndex = C.INDEX_UNSET
                             preparedNextUri = null
                             crossfadeNextIndex = C.INDEX_UNSET
+                            handoffRunnable = null
                             player.volume = 1f
                             prepareNextItem()
                         }
                     }
                 }
-                handler.post(handoff)
+                if (handoffActive) {
+                    handoffRunnable?.let(handler::removeCallbacks)
+                    handoffRunnable = handoff
+                    handler.post(handoff)
+                }
             }
             if (player.playbackState == Player.STATE_READY) {
                 startHandoff()
@@ -274,6 +280,8 @@ class PlaybackService : MediaSessionService() {
 
     private fun cancelCrossfade() {
         val player = primaryPlayer
+        handoffRunnable?.let(handler::removeCallbacks)
+        handoffRunnable = null
         runCatching {
             transitionPlayer?.pause()
             transitionPlayer?.clearMediaItems()
