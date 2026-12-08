@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -92,6 +93,8 @@ class MainActivity : ComponentActivity() {
     private val favoriteIds = mutableStateListOf<Long>()
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
+    private var fadeTransitionEnabled by mutableStateOf(false)
+    private var fadeTransitionJob: Job? = null
     private var currentPosition by mutableStateOf(0L)
     private var shuffleEnabled by mutableStateOf(false)
     private var repeatModeState by mutableIntStateOf(Player.REPEAT_MODE_OFF)
@@ -117,6 +120,11 @@ class MainActivity : ComponentActivity() {
         override fun run() {
             val controller = player ?: return
             currentPosition = controller.currentPosition.coerceAtLeast(0L)
+            if (fadeTransitionEnabled && controller.isPlaying && controller.duration > 0L &&
+                controller.repeatMode != Player.REPEAT_MODE_ONE && controller.nextMediaItemIndex != C.INDEX_UNSET &&
+                controller.duration - currentPosition <= 2_000L && fadeTransitionJob?.isActive != true) {
+                startTrackFadeOut()
+            }
             if (controller.isPlaying) mainHandler.postDelayed(this, 400L)
         }
     }
@@ -177,6 +185,31 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "This backup file could not be restored", android.widget.Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    private fun startTrackFadeOut() {
+        val controller = player ?: return
+        fadeTransitionJob?.cancel()
+        fadeTransitionJob = lifecycleScope.launch {
+            val initial = controller.volume
+            repeat(12) { step ->
+                controller.volume = initial * (1f - (step + 1) / 12f)
+                delay(85L)
+            }
+        }
+    }
+
+    private fun startTrackFadeIn() {
+        val controller = player ?: return
+        fadeTransitionJob?.cancel()
+        controller.volume = 0f
+        fadeTransitionJob = lifecycleScope.launch {
+            repeat(12) { step ->
+                controller.volume = (step + 1) / 12f
+                delay(85L)
+            }
+            controller.volume = 1f
         }
     }
 
@@ -318,6 +351,7 @@ class MainActivity : ComponentActivity() {
                         val uri = mediaItem?.localConfiguration?.uri ?: return
                         currentTrack = queueTracks.firstOrNull { it.uri == uri } ?: tracks.firstOrNull { it.uri == uri }
                         currentPosition = 0L
+                        if (fadeTransitionEnabled) startTrackFadeIn()
                     }
                 })
                 pendingTrack?.let { playTrack(it) }
@@ -325,6 +359,7 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) { }
         }, ContextCompat.getMainExecutor(this))
         playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
+        fadeTransitionEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE).getBoolean("fade_transition", false)
         appIconStyle = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("app_icon_style", "dark") ?: "dark"
         applyLauncherIcon(appIconStyle)
         playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
@@ -369,6 +404,12 @@ class MainActivity : ComponentActivity() {
                 visualizerBars = visualizerBars,
                 onVisualizer = { openVisualizer() },
                 onStopVisualizer = { stopAudioVisualizer() },
+                fadeTransitionEnabled = fadeTransitionEnabled,
+                onFadeTransitionChange = { enabled ->
+                    fadeTransitionEnabled = enabled
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putBoolean("fade_transition", enabled).apply()
+                    if (!enabled) { fadeTransitionJob?.cancel(); player?.volume = 1f }
+                },
                 eqBandLevels = eqBandLevels,
                 eqBandLabels = eqBandLabels,
                 eqMin = eqMin,
@@ -478,6 +519,8 @@ class MainActivity : ComponentActivity() {
             queueTracks.addAll(tracks)
         }
         currentTrack = track
+        fadeTransitionJob?.cancel()
+        player?.volume = 1f
         val controller = player
         if (controller == null) { pendingTrack = track; return }
         val sourceQueue = queueTracks.ifEmpty { tracks }
@@ -554,6 +597,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         scanJob?.cancel()
         lyricsJob?.cancel()
+        fadeTransitionJob?.cancel()
         mainHandler.removeCallbacks(progressTask)
         stopAudioVisualizer()
         runCatching { equalizer?.release() }
@@ -584,6 +628,7 @@ private fun AuroraApp(
     playCount: Int,
     appIconStyle: String, onAppIconChange: () -> Unit,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
+    fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
     onEqBandChange: (Int, Int) -> Unit,
     queueTracks: List<Track>, currentPosition: Long, shuffleEnabled: Boolean, repeatMode: Int,
@@ -651,6 +696,7 @@ private fun AuroraApp(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
                             appIconStyle, onAppIconChange, visualizerBars, onVisualizer, onStopVisualizer,
+                            fadeTransitionEnabled, onFadeTransitionChange,
                             eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange,
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
@@ -1158,6 +1204,7 @@ private fun SettingsScreen(
     playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
     playCount: Int, appIconStyle: String, onAppIconChange: () -> Unit,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
+    fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
     onEqBandChange: (Int, Int) -> Unit,
     selectedMusicFolder: String?, onChooseFolder: () -> Unit,
@@ -1184,13 +1231,23 @@ private fun SettingsScreen(
                 }
                 
                 SettingLine(Icons.Default.Apps, "App icon", "${if (appIconStyle == "dark") "Monochrome black" else "Aurora teal"} • Tap to switch", fg, muted, onAppIconChange)
-                SettingLine(Icons.Default.AutoAwesome, "Live visualizer", "Audio-reactive spectrum • Tap to open", fg, muted, onVisualizer)
+                SettingLine(Icons.Default.AutoAwesome, "Live visualizer", "Audio-reactive spectrum • Tap to open", fg, muted) { showVisualizerDialog = true; onVisualizer() }
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("PLAYBACK", surface, fg, muted) {
                 SettingLine(Icons.Default.GraphicEq, "Equalizer", "Adjust playback frequency bands", fg, muted) { showEqualizerDialog = true; onEqualizer() }
-                SettingLine(Icons.Default.Sync, "Crossfade", "Not supported by the current playback engine", fg, muted)
-                SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Managed by Android and your audio device", fg, muted)
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Sync, null, tint = accent)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Track fade", color = fg, fontWeight = FontWeight.Medium)
+                        Text("Fade-out / fade-in between tracks (no overlap)", color = muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = fadeTransitionEnabled, onCheckedChange = onFadeTransitionChange)
+                }
+                SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Open Android sound settings • device dependent", fg, muted) {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
+                    if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
+                }
                 SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
                 SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically • Tap to set", fg, muted) { showTimerDialog = true }
             }
