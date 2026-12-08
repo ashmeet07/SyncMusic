@@ -306,7 +306,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openSystemEqualizer() {
-        val sessionId = player?.audioSessionId ?: 0
+        val sessionId = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("audio_session_id", 0)
         if (sessionId == 0) {
             android.widget.Toast.makeText(this, "Start playback before opening the equalizer", android.widget.Toast.LENGTH_SHORT).show()
             return
