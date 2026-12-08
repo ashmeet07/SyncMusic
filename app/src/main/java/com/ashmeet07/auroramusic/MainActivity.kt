@@ -1229,15 +1229,14 @@ private fun LibraryScreen(
 ) {
     val trackSnapshot = tracks.toList()
     val artistCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.artist }.eachCount() }
-    val albumCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.album }.eachCount() }
     val folderCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.folder }.eachCount() }
-    val albumGroups = remember(trackSnapshot) { trackSnapshot.groupBy { it.album.lowercase() } }
+    val albumGroups = remember(trackSnapshot) { trackSnapshot.groupBy { "${it.album.lowercase()}|${it.artist.lowercase()}" } }
     val artistGroups = remember(trackSnapshot) { trackSnapshot.groupBy { it.artist.lowercase() } }
     val folderGroups = remember(trackSnapshot) { trackSnapshot.groupBy { it.folder.lowercase() } }
     var selectedGroup by remember(filter) { mutableStateOf<String?>(null) }
     val groupTracks = remember(trackSnapshot, filter, selectedGroup) {
         when (filter) {
-            "Albums" -> selectedGroup?.let { albumGroups[it.lowercase()] }.orEmpty()
+            "Albums" -> selectedGroup?.let { albumGroups[it] }.orEmpty()
             "Artists" -> selectedGroup?.let { artistGroups[it.lowercase()] }.orEmpty()
             "Folders" -> selectedGroup?.let { folderGroups[it.lowercase()] }.orEmpty()
             else -> emptyList()
@@ -1246,7 +1245,7 @@ private fun LibraryScreen(
     val shown = remember(trackSnapshot, favorites, filter) {
         when (filter) {
             "Favorites" -> trackSnapshot.filter { it.id in favorites }
-            "Albums" -> trackSnapshot.distinctBy { it.album.lowercase() }
+            "Albums" -> trackSnapshot.distinctBy { "${it.album.lowercase()}|${it.artist.lowercase()}" }
             "Artists" -> trackSnapshot.distinctBy { it.artist.lowercase() }
             "Folders" -> trackSnapshot.distinctBy { it.folder.lowercase() }
             else -> trackSnapshot
@@ -1268,8 +1267,17 @@ private fun LibraryScreen(
                     Icon(Icons.Default.ArrowBack, "Back to groups", tint = fg)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(selectedGroup ?: "", color = fg, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${groupTracks.size} tracks", color = muted, fontSize = 11.sp)
+                    val groupTitle = when (filter) {
+                        "Albums" -> groupTracks.firstOrNull()?.album
+                        "Artists" -> groupTracks.firstOrNull()?.artist
+                        else -> groupTracks.firstOrNull()?.folder
+                    } ?: selectedGroup.orEmpty()
+                    val groupSubtitle = when (filter) {
+                        "Albums" -> "${groupTracks.firstOrNull()?.artist.orEmpty()} • ${groupTracks.size} tracks"
+                        else -> "${groupTracks.size} tracks"
+                    }
+                    Text(groupTitle, color = fg, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(groupSubtitle, color = muted, fontSize = 11.sp)
                 }
                 IconButton(onClick = { onPlayGroup(groupTracks) }, enabled = groupTracks.isNotEmpty()) {
                     Icon(Icons.Default.PlayArrow, "Play group", tint = fg)
@@ -1294,13 +1302,13 @@ private fun LibraryScreen(
                         else -> null
                     }
                     val subtitle = when (filter) {
-                        "Albums" -> "${albumCounts[track.album] ?: 0} tracks • ${track.artist}"
+                        "Albums" -> "${albumGroups["${track.album.lowercase()}|${track.artist.lowercase()}"]?.size ?: 0} tracks • ${track.artist}"
                         "Artists" -> "${artistCounts[track.artist] ?: 0} tracks"
                         "Folders" -> "${track.folder} • ${folderCounts[track.folder] ?: 0} tracks"
                         else -> null
                     }
                     val groupedTracks = when (filter) {
-                        "Albums" -> albumGroups[track.album.lowercase()].orEmpty()
+                        "Albums" -> albumGroups["${track.album.lowercase()}|${track.artist.lowercase()}"].orEmpty()
                         "Artists" -> artistGroups[track.artist.lowercase()].orEmpty()
                         "Folders" -> folderGroups[track.folder.lowercase()].orEmpty()
                         else -> emptyList()
@@ -1308,7 +1316,7 @@ private fun LibraryScreen(
                     val isGroup = filter in listOf("Albums", "Artists", "Folders")
                     TrackRow(track, false, fg, muted, divider,
                         onClick = { if (isGroup) selectedGroup = when (filter) {
-                            "Albums" -> track.album
+                            "Albums" -> "${track.album.lowercase()}|${track.artist.lowercase()}"
                             "Artists" -> track.artist
                             else -> track.folder
                         } else onPlayInList(shown, track) },
