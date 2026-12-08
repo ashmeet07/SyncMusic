@@ -209,7 +209,7 @@ class MainActivity : ComponentActivity() {
             val initial = controller.volume
             repeat(12) { step ->
                 controller.volume = initial * (1f - (step + 1) / 12f)
-                delay(85L)
+                delay(160L)
             }
         }
     }
@@ -366,9 +366,12 @@ class MainActivity : ComponentActivity() {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         isPlaying = playing
                         mainHandler.removeCallbacks(progressTask)
-                        if (playing) mainHandler.post(progressTask) else if (fadeTransitionJob?.isActive == true) {
-                            fadeTransitionJob?.cancel()
-                            player?.volume = 1f
+                        if (playing) mainHandler.post(progressTask) else {
+                            stopAudioVisualizer()
+                            if (fadeTransitionJob?.isActive == true) {
+                                fadeTransitionJob?.cancel()
+                                player?.volume = 1f
+                            }
                         }
                     }
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
