@@ -31,6 +31,9 @@ Run this checklist on the target Android phone after installing the debug APK. C
 - [ ] Load an LRC file with multiple timestamps on one line and confirm lyric timing; load plain text lyrics.
 - [ ] Check Android spatial-audio status and the device sound-settings shortcut. Atmos/head tracking availability is controlled by the device and system software.
 
+## Automated tests
+- Run `gradle :app:testDebugUnitTest` and confirm the LRC timestamp parser tests pass.
+
 ## Backup and recovery
 - [ ] Export a JSON backup to device storage.
 - [ ] Change favorites, playlists, metadata overrides and settings.
