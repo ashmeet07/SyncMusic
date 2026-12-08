@@ -829,23 +829,12 @@ private fun MusicPlayerApp(
     var editTitle by remember { mutableStateOf("") }
     var editArtist by remember { mutableStateOf("") }
     var editAlbum by remember { mutableStateOf("") }
-    val bg = if (dark) Color(0xFF080C15) else Color(0xFFF5F7FC)
-    val surface = if (dark) Color(0xCC172235) else Color(0xDDFDFFFF)
-    val foreground = if (dark) Color(0xFFF6F8FC) else Color(0xFF111827)
-    val secondary = if (dark) Color(0xFFA8B5C9) else Color(0xFF687386)
-    val divider = if (dark) Color(0x3D8295B4) else Color(0x6695A5BD)
+    val bg = if (dark) Color.Black else Color.White
+    val surface = if (dark) Color(0xFF101010) else Color(0xFFF7F7F7)
+    val foreground = if (dark) Color(0xFFF6F6F6) else Color(0xFF111111)
+    val secondary = if (dark) Color(0xFFAAAAAA) else Color(0xFF686868)
+    val divider = if (dark) Color(0x337F8C9D) else Color(0x33909090)
     val accent = if (dark) Color(0xFF79A7FF) else Color(0xFF315FC5)
-    val ambientTransition = rememberInfiniteTransition(label = "ambient-colour-flow")
-    val ambientPhase by ambientTransition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = tween(9000), repeatMode = RepeatMode.Reverse
-        ), label = "ambient-phase"
-    )
-    val ambientTint = androidx.compose.ui.graphics.lerp(
-        if (dark) Color(0xFF16335A) else Color(0xFFDCEAFF),
-        if (dark) Color(0xFF164B49) else Color(0xFFDDF4ED), ambientPhase
-    )
 
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
@@ -859,14 +848,14 @@ private fun MusicPlayerApp(
     MaterialTheme(colorScheme = if (dark) darkColorScheme(
         background = bg, surface = surface, primary = accent, onPrimary = Color.White,
         secondary = SyncCyan, onBackground = foreground, onSurface = foreground,
-        surfaceVariant = Color(0xFF1B2636), onSurfaceVariant = secondary
+        surfaceVariant = Color(0xFF1A1A1A), onSurfaceVariant = secondary
     ) else lightColorScheme(
         background = bg, surface = surface, primary = accent, onPrimary = Color.White,
         secondary = Color(0xFF168F88), onBackground = foreground, onSurface = foreground,
-        surfaceVariant = Color(0xFFE8EEF8), onSurfaceVariant = secondary
+        surfaceVariant = Color(0xFFF0F0F0), onSurfaceVariant = secondary
     )) {
         Surface(Modifier.fillMaxSize(), color = bg) {
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ambientTint.copy(alpha = 0.72f), bg, if (dark) Color(0xFF241B45).copy(alpha = 0.35f) else Color(0xFFECE2FF).copy(alpha = 0.55f))))) {
+            Box(Modifier.fillMaxSize().background(bg)) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Header(
