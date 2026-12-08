@@ -104,6 +104,10 @@ class PlaybackService : MediaSessionService() {
                 }
             }
 
+            override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+                runCatching { transitionPlayer?.setPlaybackParameters(playbackParameters) }
+            }
+
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 cancelCrossfade()
             }
@@ -177,6 +181,7 @@ class PlaybackService : MediaSessionService() {
             audioAttributes?.let { created.setAudioAttributes(it, false) }
             created.setHandleAudioBecomingNoisy(false)
             if (audioSessionId != AudioManager.ERROR) created.setAudioSessionId(audioSessionId)
+            runCatching { created.setPlaybackParameters(primaryPlayer?.playbackParameters ?: androidx.media3.common.PlaybackParameters.DEFAULT) }
             created.volume = 0f
             transitionPlayer = created
         }
