@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
                 .put("eqLevels", prefs.getString("eq_levels", ""))
                 .put("lyricsUri", prefs.getString("lyrics_uri", ""))
                 .put("musicFolder", prefs.getString("music_folder", ""))
+                .put("metadataOverrides", prefs.getString("metadata_overrides", "{}"))
             contentResolver.openOutputStream(it)?.bufferedWriter()?.use { writer -> writer.write(backup.toString(2)) }
             android.widget.Toast.makeText(this, "Aurora backup exported", android.widget.Toast.LENGTH_SHORT).show()
         }
@@ -199,6 +200,7 @@ class MainActivity : ComponentActivity() {
                     .putString("eq_levels", backup.optString("eqLevels", ""))
                     .putString("lyrics_uri", backup.optString("lyricsUri", "").takeIf { it.isNotBlank() })
                     .putString("music_folder", backup.optString("musicFolder", "").takeIf { it.isNotBlank() })
+                    .putString("metadata_overrides", backup.optString("metadataOverrides", "{}"))
                     .apply()
                 applyLauncherIcon(appIconStyle)
                 android.widget.Toast.makeText(this, "Aurora backup restored", android.widget.Toast.LENGTH_SHORT).show()
@@ -436,6 +438,7 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
                     playTrack(track, resetQueue = false)
                 },
+                onSaveMetadata = { id, title, artist, album -> saveTrackMetadata(id, title, artist, album) },
                 onPlayPlaylist = { selected ->
                     if (selected.isNotEmpty()) {
                         playCount += 1
@@ -568,10 +571,36 @@ class MainActivity : ComponentActivity() {
                 }
                 result
             }
+            val overrides = runCatching {
+                JSONObject(getSharedPreferences("aurora_library", MODE_PRIVATE).getString("metadata_overrides", "{}") ?: "{}")
+            }.getOrDefault(JSONObject())
+            val mergedTracks = found.map { track ->
+                val override = overrides.optJSONObject(track.id.toString()) ?: return@map track
+                track.copy(
+                    title = override.optString("title", track.title),
+                    artist = override.optString("artist", track.artist),
+                    album = override.optString("album", track.album)
+                )
+            }
             tracks.clear()
-            tracks.addAll(found)
+            tracks.addAll(mergedTracks)
             syncQueueFromPlayer()
         }
+    }
+
+    private fun saveTrackMetadata(trackId: Long, title: String, artist: String, album: String) {
+        val safeTitle = title.trim().ifBlank { "Unknown title" }
+        val safeArtist = artist.trim().ifBlank { "Unknown artist" }
+        val safeAlbum = album.trim().ifBlank { "Unknown album" }
+        val overrides = runCatching {
+            JSONObject(getSharedPreferences("aurora_library", MODE_PRIVATE).getString("metadata_overrides", "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
+        overrides.put(trackId.toString(), JSONObject()
+            .put("title", safeTitle).put("artist", safeArtist).put("album", safeAlbum))
+        getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("metadata_overrides", overrides.toString()).apply()
+        tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { tracks[it] = tracks[it].copy(title = safeTitle, artist = safeArtist, album = safeAlbum) }
+        queueTracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { queueTracks[it] = queueTracks[it].copy(title = safeTitle, artist = safeArtist, album = safeAlbum) }
+        if (currentTrack?.id == trackId) currentTrack = currentTrack?.copy(title = safeTitle, artist = safeArtist, album = safeAlbum)
     }
 
     private fun syncQueueFromPlayer() {
@@ -714,6 +743,7 @@ private fun AuroraApp(
     onScan: () -> Unit,
     onPlay: (Track) -> Unit,
     onPlayQueueTrack: (Track) -> Unit,
+    onSaveMetadata: (Long, String, String, String) -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -746,6 +776,10 @@ private fun AuroraApp(
     var selectedFilter by remember { mutableStateOf("All") }
     var showQueue by remember { mutableStateOf(false) }
     var showFullPlayer by remember { mutableStateOf(false) }
+    var editingTrack by remember { mutableStateOf<Track?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editArtist by remember { mutableStateOf("") }
+    var editAlbum by remember { mutableStateOf("") }
     val bg = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
     val surface = if (dark) Color(0xFF101416) else Color(0xFFF2F5F5)
     val foreground = if (dark) Color.White else Color.Black
@@ -848,6 +882,27 @@ private fun AuroraApp(
                     }
                 }
             }
+            if (editingTrack != null) {
+                AlertDialog(
+                    onDismissRequest = { editingTrack = null },
+                    title = { Text("Edit track details") },
+                    text = {
+                        Column {
+                            OutlinedTextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Title") }, singleLine = true)
+                            OutlinedTextField(value = editArtist, onValueChange = { editArtist = it }, label = { Text("Artist") }, singleLine = true)
+                            OutlinedTextField(value = editAlbum, onValueChange = { editAlbum = it }, label = { Text("Album") }, singleLine = true)
+                            Text("These changes affect Aurora's display and backup, not the original audio file tags.", color = secondary, fontSize = 10.sp)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            editingTrack?.let { onSaveMetadata(it.id, editTitle, editArtist, editAlbum) }
+                            editingTrack = null
+                        }) { Text("Save") }
+                    },
+                    dismissButton = { TextButton(onClick = { editingTrack = null }) { Text("Cancel") } }
+                )
+            }
             if (showFullPlayer && currentTrack != null) {
                 FullPlayerScreen(
                     track = currentTrack, playing = isPlaying, position = currentPosition,
@@ -856,7 +911,13 @@ private fun AuroraApp(
                     shuffleEnabled = shuffleEnabled, repeatMode = repeatMode,
                     onBack = { showFullPlayer = false }, onToggle = onToggle,
                     onNext = onNext, onPrevious = onPrevious, onSeek = onSeek,
-                    onShuffle = onShuffle, onRepeat = onRepeat, onQueue = { showFullPlayer = false; showQueue = true }
+                    onShuffle = onShuffle, onRepeat = onRepeat, onQueue = { showFullPlayer = false; showQueue = true },
+                    onEditMetadata = {
+                        editingTrack = currentTrack
+                        editTitle = currentTrack.title
+                        editArtist = currentTrack.artist
+                        editAlbum = currentTrack.album
+                    }
                 )
             }
         }
@@ -870,7 +931,8 @@ private fun FullPlayerScreen(
     foreground: Color, muted: Color, surface: Color, accent: Color,
     shuffleEnabled: Boolean, repeatMode: Int,
     onBack: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit,
-    onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onQueue: () -> Unit
+    onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onQueue: () -> Unit,
+    onEditMetadata: () -> Unit
 ) {
     val activeLyric = lyrics.lastOrNull { it.timeMs <= position }
     var isSeeking by remember(track.id) { mutableStateOf(false) }
@@ -879,6 +941,7 @@ private fun FullPlayerScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = foreground) }
             Text("NOW PLAYING", color = muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = onEditMetadata) { Icon(Icons.Default.Edit, "Edit track details", tint = foreground) }
             IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, "Open queue", tint = foreground) }
         }
         Spacer(Modifier.height(18.dp))
