@@ -874,6 +874,7 @@ private fun AuroraApp(
                             surface, divider, accent, onPlay,
                             onFavorite = onFavorite,
                             onShowQueue = { showQueue = true }, onScan = onScan,
+                            onOpenPlayer = { showFullPlayer = true },
                             onOpenAll = { selectedFilter = "All"; destination = Destination.LIBRARY },
                             onOpenFavorites = { selectedFilter = "Favorites"; destination = Destination.LIBRARY },
                             onOpenAlbums = { selectedFilter = "Albums"; destination = Destination.LIBRARY }
@@ -1080,7 +1081,7 @@ private fun HomeScreen(
     tracks: List<Track>, current: Track?, playing: Boolean, favorites: Set<Long>,
     fg: Color, muted: Color, surface: Color, divider: Color, accent: Color,
     onPlay: (Track) -> Unit, onFavorite: (Long) -> Unit,
-    onShowQueue: () -> Unit, onScan: () -> Unit,
+    onShowQueue: () -> Unit, onScan: () -> Unit, onOpenPlayer: () -> Unit,
     onOpenAll: () -> Unit, onOpenFavorites: () -> Unit, onOpenAlbums: () -> Unit
 ) {
     LazyColumn(
@@ -1155,9 +1156,9 @@ private fun HomeScreen(
         if (current != null) {
             item {
                 Spacer(Modifier.height(16.dp))
-                SectionTitle("Now playing", "QUEUE", fg, muted)
+                SectionTitle("Now playing", "QUEUE", fg, muted, onAction = onShowQueue)
                 Spacer(Modifier.height(10.dp))
-                PlayerHero(current, playing, fg, muted, surface, accent)
+                PlayerHero(current, playing, fg, muted, surface, accent, onOpenPlayer)
                 TextButton(onClick = onShowQueue, modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.End)) {
                     Text("View queue", color = accent)
                 }
@@ -1177,8 +1178,11 @@ private fun SectionTitle(title: String, action: String, fg: Color, muted: Color,
 }
 
 @Composable
-private fun PlayerHero(track: Track, playing: Boolean, fg: Color, muted: Color, surface: Color, accent: Color) {
-    Surface(color = surface, shape = RoundedCornerShape(23.dp)) {
+private fun PlayerHero(
+    track: Track, playing: Boolean, fg: Color, muted: Color, surface: Color, accent: Color,
+    onClick: () -> Unit
+) {
+    Surface(color = surface, shape = RoundedCornerShape(23.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             TrackArtwork(track, Modifier.fillMaxWidth().height(190.dp), RoundedCornerShape(16.dp))
             Spacer(Modifier.height(14.dp))
