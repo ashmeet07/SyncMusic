@@ -922,20 +922,29 @@ private fun AuroraApp(
                         modifier = Modifier.padding(horizontal = 22.dp))
                     Text("${queueTracks.size} tracks in the playback queue", color = secondary,
                         modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 12.dp))
-                    LazyColumn(Modifier.fillMaxHeight(0.7f)) {
-                        itemsIndexed(queueTracks, key = { _, track -> track.id }) { index, track ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) {
-                                    TrackRow(track, currentTrack?.id == track.id, foreground, secondary, divider,
-                                        onClick = { onPlayQueueTrack(track) }, trailing = {})
+                    if (queueTracks.isEmpty()) {
+                        Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.QueueMusic, null, tint = secondary, modifier = Modifier.size(34.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text("Your queue is empty", color = foreground, fontWeight = FontWeight.SemiBold)
+                            Text("Play a song or playlist to add tracks here.", color = secondary, fontSize = 12.sp)
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxHeight(0.7f)) {
+                            itemsIndexed(queueTracks, key = { _, track -> track.id }) { index, track ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) {
+                                        TrackRow(track, currentTrack?.id == track.id, foreground, secondary, divider,
+                                            onClick = { onPlayQueueTrack(track) }, trailing = {})
+                                    }
+                                    IconButton(onClick = { if (index > 0) onMoveQueueItem(index, index - 1) }, enabled = index > 0) {
+                                        Icon(Icons.Default.KeyboardArrowUp, "Move up")
+                                    }
+                                    IconButton(onClick = { if (index < queueTracks.lastIndex) onMoveQueueItem(index, index + 1) }, enabled = index < queueTracks.lastIndex) {
+                                        Icon(Icons.Default.KeyboardArrowDown, "Move down")
+                                    }
+                                    IconButton(onClick = { onRemoveQueueItem(index) }) { Icon(Icons.Default.Close, "Remove from queue") }
                                 }
-                                IconButton(onClick = { if (index > 0) onMoveQueueItem(index, index - 1) }, enabled = index > 0) {
-                                    Icon(Icons.Default.KeyboardArrowUp, "Move up")
-                                }
-                                IconButton(onClick = { if (index < queueTracks.lastIndex) onMoveQueueItem(index, index + 1) }, enabled = index < queueTracks.lastIndex) {
-                                    Icon(Icons.Default.KeyboardArrowDown, "Move down")
-                                }
-                                IconButton(onClick = { onRemoveQueueItem(index) }) { Icon(Icons.Default.Close, "Remove from queue") }
                             }
                         }
                     }
