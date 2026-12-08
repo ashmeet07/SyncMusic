@@ -1,81 +1,63 @@
-# Aurora Music — Android starter project
+# Aurora Music
 
-A native Kotlin + Jetpack Compose starter for the offline music-player product described in the product requirements. This ZIP is a **buildable MVP foundation**, not the completed production application.
+Aurora Music is a native Android offline music player built with Kotlin, Jetpack Compose and AndroidX Media3.
 
-## Included in this starter
+## Implemented in the current feature branch
 
-- Native Android project using Kotlin and Jetpack Compose
-- Local audio discovery through Android MediaStore
-- Runtime permission handling for local audio access
-- Local playback using AndroidX Media3 ExoPlayer
-- Song list with title, artist and duration
-- Basic play, pause, next and previous controls
-- Dark/light theme toggle
-- GitHub Actions workflow that builds and uploads a debug APK
+### Music library
+- Scans local audio with Android MediaStore and keeps the scan off the UI thread.
+- Supports a selected music folder on Android 10+ and can rescan after folder changes.
+- Search by song, artist and album; library filters for all tracks, favorites, albums, artists and folders.
+- Local album artwork with a fallback image.
+- Persistent favorites and editable local playlists, including play-all, add/remove tracks and delete.
 
-## Build locally
+### Playback
+- Media3 ExoPlayer with a MediaSessionService for background playback and Android media notification controls.
+- Play/pause, next/previous, seeking, queue reorder/removal, shuffle, repeat and playback speed.
+- Mini-player and full-screen player.
+- Sleep timer, audio-focus handling and automatic pause when headphones are disconnected.
+- Optional track fade: a fade-out/fade-in transition between items. This is not an overlapping two-player crossfade.
 
-1. Install Android Studio (current stable) and Android SDK Platform 35.
-2. Install JDK 17.
-3. Unzip this project.
-4. Open the unzipped `aurora_offline_music_player` folder in Android Studio.
-5. Allow Gradle sync to finish.
-6. Connect an Android phone with USB debugging enabled, or start an emulator.
-7. Press **Run** in Android Studio.
+### Audio and visual experience
+- Pure-black AMOLED dark theme and pure-white light theme, plus Aurora teal/blue/violet accents.
+- Two selectable launcher icon styles.
+- Live waveform visualizer using Android's audio visualizer API. Android may require microphone permission and some devices may restrict capture.
+- In-app equalizer band controls using Android's Equalizer effect; availability and bands depend on the device audio session.
+- Android spatializer availability/enabled status is reported when the OS exposes it; a shortcut opens Android sound settings.
+- Local LRC lyrics are synchronized against playback position; plain text lyric files are displayed without timing.
 
-To build from a terminal with Gradle 8.9 installed:
+### Settings and data
+- Persistent playback speed, theme, launcher icon, track fade and equalizer bands.
+- Listening play-action counter.
+- JSON backup and restore for favorites, playlists and supported preferences.
+
+## Device and licensing boundaries
+
+- Aurora does not include a Dolby Atmos decoder or Dolby license. Atmos rendering, head tracking and spatial effects are available only when supported and enabled by the Android version, device, audio route and licensed system software. The app reports Android spatializer status instead of claiming Atmos support.
+- Lossless and high-resolution file playback depends on the source file and Android/device decoders. Aurora does not upsample audio or claim bit-perfect output.
+- The current track fade is not a true overlapping crossfade. A 2-second dual-player crossfade is still a separate playback-engine milestone.
+- ReplayGain, metadata editing, Android Auto, home-screen widgets and smart playlists are not implemented in this branch.
+- Physical-device testing is required for background playback, audio effects, permissions, launcher icon refresh and device-specific audio behavior.
+
+## Build and install
+
+1. Install Android Studio, Android SDK Platform 35 and JDK 17.
+2. Open this repository in Android Studio and allow Gradle sync.
+3. Build the debug APK with:
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-APK output:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-Install it on a connected phone:
+4. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+5. Install on a connected device with:
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Build using GitHub Actions
+GitHub Actions also builds the debug APK and uploads it as the `aurora-music-debug-apk` workflow artifact.
 
-1. Create a new empty GitHub repository, for example `aurora-offline-music`.
-2. Extract this ZIP on your computer.
-3. Open a terminal inside the extracted project folder and run:
+## Release readiness
 
-```bash
-git init
-git add .
-git commit -m "Initial Aurora Music Android project"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/aurora-offline-music.git
-git push -u origin main
-```
-
-4. On GitHub, open the repository and select **Actions**.
-5. The `Android APK build` workflow should start after the push. You can also run it using **Actions → Android APK build → Run workflow**.
-6. Open the completed workflow run.
-7. Under **Artifacts**, download `aurora-music-debug-apk`.
-8. Extract the downloaded artifact ZIP. It contains `app-debug.apk`.
-9. Transfer the APK to your Android phone, open it, and allow installation from that source if Android asks.
-
-## What is not implemented yet
-
-The current starter does not yet include a production background `MediaSessionService`, persistent Room database, DataStore preferences, queue reordering, crossfade, audio visualizer analysis, full Aurora renderer, equalizer DSP, lyrics, smart playlists, metadata editor, launcher aliases, Android Auto, spatializer integration, or licensed Dolby Atmos decoding. These should be developed and tested as separate milestones. The app currently plays local tracks while its activity is active; it is not yet a complete background music player.
-
-## Suggested development milestones
-
-1. **Playback foundation:** MediaSessionService, notification controls, queue, repeat, shuffle, audio focus and persistence.
-2. **Library and data:** Room, playlists, favorites, history, artwork and metadata.
-3. **Premium interface:** player screen, mini-player, theme system, launcher icon aliases and Aurora visualizer.
-4. **Audio features:** crossfade, equalizer/DSP, ReplayGain, audio information and device capability reporting.
-5. **Advanced experience:** local lyrics, statistics, sleep timer, widgets and Android Auto.
-6. **Validation and release:** real-device testing, performance/battery checks, signed release APK and Play Store preparation.
-
-## Release APK
-
-A debug APK is suitable for personal testing. Before public distribution, configure a release signing key securely (never commit keystore files or passwords to GitHub), build a signed release APK or Android App Bundle, and test it on physical devices.
+This is an actively developed application. A successful debug build confirms compilation, not device-level correctness. Test the complete playback, permission, audio-effect, folder-picker and launcher-icon flows on the target Android phone before treating a release as production-ready. Use a separately managed signing key for release builds; never commit keystore files or passwords.
