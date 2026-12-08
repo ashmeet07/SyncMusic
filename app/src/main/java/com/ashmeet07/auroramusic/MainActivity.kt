@@ -494,7 +494,8 @@ class MainActivity : ComponentActivity() {
         scanJob?.cancel()
         scanJob = lifecycleScope.launch {
             val folderUri = selectedMusicFolder
-            val found = withContext(Dispatchers.IO) {
+            val found = try {
+                withContext(Dispatchers.IO) {
                 val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                 val projection = arrayOf(
                     MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
@@ -540,6 +541,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 result
+                }
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                android.widget.Toast.makeText(this@MainActivity, "Could not scan the music library. Check media permission and try again.", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
             }
             val overrides = runCatching {
                 JSONObject(getSharedPreferences("aurora_library", MODE_PRIVATE).getString("metadata_overrides", "{}") ?: "{}")
