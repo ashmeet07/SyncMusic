@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.media.audiofx.Visualizer
+import android.media.audiofx.Equalizer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,6 +99,11 @@ class MainActivity : ComponentActivity() {
     private var plainLyrics by mutableStateOf("")
     private var visualizerBars by mutableStateOf(List(28) { 0f })
     private var audioVisualizer: Visualizer? = null
+    private var equalizer: Equalizer? = null
+    private var eqBandLevels by mutableStateOf<List<Int>>(emptyList())
+    private var eqBandLabels by mutableStateOf<List<String>>(emptyList())
+    private var eqMin by mutableIntStateOf(-1500)
+    private var eqMax by mutableIntStateOf(1500)
     private var permissionGranted by mutableStateOf(false)
     private var playbackSpeed by mutableStateOf(1f)
     private var appIconStyle by mutableStateOf("dark")
@@ -239,11 +246,41 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openSystemEqualizer() {
-        val intent = android.content.Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-            .putExtra(android.media.audiofx.AudioEffect.EXTRA_PACKAGE_NAME, packageName)
-            .putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
-        if (intent.resolveActivity(packageManager) != null) startActivity(intent)
-        else android.widget.Toast.makeText(this, "No system equalizer is available on this device", android.widget.Toast.LENGTH_LONG).show()
+        val sessionId = player?.audioSessionId ?: 0
+        if (sessionId == 0) {
+            android.widget.Toast.makeText(this, "Start playback before opening the equalizer", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            equalizer?.release()
+            val effect = Equalizer(0, sessionId)
+            val range = effect.bandLevelRange
+            eqMin = range[0].toInt()
+            eqMax = range[1].toInt()
+            val saved = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("eq_levels", null)
+                ?.split(",")?.mapNotNull { it.toIntOrNull() }
+            eqBandLabels = (0 until effect.numberOfBands.toInt()).map { band ->
+                val hz = effect.getCenterFreq(band.toShort()) / 1000
+                if (hz >= 1000) "${hz / 1000f} kHz" else "${hz} Hz"
+            }
+            eqBandLevels = (0 until effect.numberOfBands.toInt()).map { band ->
+                (saved?.getOrNull(band) ?: effect.getBandLevel(band.toShort()).toInt()).coerceIn(eqMin, eqMax)
+            }
+            effect.enabled = true
+            eqBandLevels.forEachIndexed { band, level -> effect.setBandLevel(band.toShort(), level.toShort()) }
+            equalizer = effect
+        }.onFailure {
+            android.widget.Toast.makeText(this, "In-app equalizer is unavailable on this device", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun setEqualizerBand(band: Int, level: Int) {
+        if (band !in eqBandLevels.indices) return
+        val safeLevel = level.coerceIn(eqMin, eqMax)
+        runCatching { equalizer?.setBandLevel(band.toShort(), safeLevel.toShort()) }
+        eqBandLevels = eqBandLevels.toMutableList().also { it[band] = safeLevel }
+        getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
+            .putString("eq_levels", eqBandLevels.joinToString(",")).apply()
     }
 
     private val visualizerPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -332,6 +369,11 @@ class MainActivity : ComponentActivity() {
                 visualizerBars = visualizerBars,
                 onVisualizer = { openVisualizer() },
                 onStopVisualizer = { stopAudioVisualizer() },
+                eqBandLevels = eqBandLevels,
+                eqBandLabels = eqBandLabels,
+                eqMin = eqMin,
+                eqMax = eqMax,
+                onEqBandChange = { band, level -> setEqualizerBand(band, level) },
                 queueTracks = queueTracks,
                 currentPosition = currentPosition,
                 shuffleEnabled = shuffleEnabled,
@@ -514,6 +556,8 @@ class MainActivity : ComponentActivity() {
         lyricsJob?.cancel()
         mainHandler.removeCallbacks(progressTask)
         stopAudioVisualizer()
+        runCatching { equalizer?.release() }
+        equalizer = null
         sleepTask?.let { mainHandler.removeCallbacks(it) }
         controllerFuture?.let { MediaController.releaseFuture(it) }
         player = null
@@ -540,6 +584,8 @@ private fun AuroraApp(
     playCount: Int,
     appIconStyle: String, onAppIconChange: () -> Unit,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
+    eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
+    onEqBandChange: (Int, Int) -> Unit,
     queueTracks: List<Track>, currentPosition: Long, shuffleEnabled: Boolean, repeatMode: Int,
     lyricLines: List<LyricLine>, plainLyrics: String,
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
@@ -605,6 +651,7 @@ private fun AuroraApp(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
                             appIconStyle, onAppIconChange, visualizerBars, onVisualizer, onStopVisualizer,
+                            eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange,
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
                     }
@@ -1111,12 +1158,15 @@ private fun SettingsScreen(
     playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
     playCount: Int, appIconStyle: String, onAppIconChange: () -> Unit,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
+    eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
+    onEqBandChange: (Int, Int) -> Unit,
     selectedMusicFolder: String?, onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
 ) {
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
     var showVisualizerDialog by remember { mutableStateOf(false) }
+    var showEqualizerDialog by remember { mutableStateOf(false) }
     LaunchedEffect(visualizerBars) { if (visualizerBars.any { it > 0f }) showVisualizerDialog = true }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
@@ -1138,7 +1188,7 @@ private fun SettingsScreen(
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("PLAYBACK", surface, fg, muted) {
-                SettingLine(Icons.Default.GraphicEq, "Equalizer", "Open your device audio equalizer", fg, muted, onEqualizer)
+                SettingLine(Icons.Default.GraphicEq, "Equalizer", "Adjust playback frequency bands", fg, muted) { showEqualizerDialog = true; onEqualizer() }
                 SettingLine(Icons.Default.Sync, "Crossfade", "Not supported by the current playback engine", fg, muted)
                 SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Managed by Android and your audio device", fg, muted)
                 SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
@@ -1156,6 +1206,23 @@ private fun SettingsScreen(
             Text("AURORA MUSIC  •  VERSION 0.2.0", color = muted, fontSize = 9.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
         }
+    }
+    if (showEqualizerDialog) {
+        AlertDialog(
+            onDismissRequest = { showEqualizerDialog = false },
+            title = { Text("Aurora equalizer") },
+            text = {
+                if (eqBandLevels.isEmpty()) Text("Start playing a song to enable the in-app equalizer.")
+                else Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    eqBandLevels.forEachIndexed { index, level ->
+                        Text(eqBandLabels.getOrElse(index) { "Band ${index + 1}" }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Slider(value = level.toFloat(), valueRange = eqMin.toFloat()..eqMax.toFloat(),
+                            onValueChange = { onEqBandChange(index, it.toInt()) })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showEqualizerDialog = false }) { Text("Done") } }
+        )
     }
     if (showVisualizerDialog) {
         AlertDialog(
