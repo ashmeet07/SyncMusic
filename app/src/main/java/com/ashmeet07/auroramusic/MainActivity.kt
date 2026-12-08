@@ -800,7 +800,7 @@ private fun AuroraApp(
                         )
                         Destination.LIBRARY -> LibraryScreen(
                             tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
-                            foreground, secondary, divider, onPlay, onFavorite
+                            foreground, secondary, divider, onPlay, onFavorite, onPlayPlaylist
                         )
                         Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay, onPlayPlaylist)
                         Destination.SETTINGS -> SettingsScreen(
@@ -1179,12 +1179,34 @@ private fun SearchScreen(
 @Composable
 private fun LibraryScreen(
     tracks: List<Track>, favorites: Set<Long>, filter: String, onFilter: (String) -> Unit,
-    fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit, onFavorite: (Long) -> Unit
+    fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit,
+    onFavorite: (Long) -> Unit, onPlayGroup: (List<Track>) -> Unit
 ) {
     val trackSnapshot = tracks.toList()
     val artistCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.artist }.eachCount() }
     val albumCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.album }.eachCount() }
     val folderCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.folder }.eachCount() }
+    val albumGroups = remember(trackSnapshot) { trackSnapshot.groupBy { it.album.lowercase() } }
+    val artistGroups = remember(trackSnapshot) { trackSnapshot.groupBy { it.artist.lowercase() } }
+    val folderGroups = remember(trackSnapshot) { trackSnapshot.groupBy { it.folder.lowercase() } }
+    var selectedGroup by remember(filter) { mutableStateOf<String?>(null) }
+    val groupTracks = remember(trackSnapshot, filter, selectedGroup) {
+        when (filter) {
+            "Albums" -> selectedGroup?.let { albumGroups[it.lowercase()] }.orEmpty()
+            "Artists" -> selectedGroup?.let { artistGroups[it.lowercase()] }.orEmpty()
+            "Folders" -> selectedGroup?.let { folderGroups[it.lowercase()] }.orEmpty()
+            else -> emptyList()
+        }
+    }
+    val shown = remember(trackSnapshot, favorites, filter) {
+        when (filter) {
+            "Favorites" -> trackSnapshot.filter { it.id in favorites }
+            "Albums" -> trackSnapshot.distinctBy { it.album.lowercase() }
+            "Artists" -> trackSnapshot.distinctBy { it.artist.lowercase() }
+            "Folders" -> trackSnapshot.distinctBy { it.folder.lowercase() }
+            else -> trackSnapshot
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Library", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Everything stored on this device", color = muted, fontSize = 12.sp)
@@ -1195,34 +1217,70 @@ private fun LibraryScreen(
             }
         }
         Spacer(Modifier.height(8.dp))
-        val shown = remember(trackSnapshot, favorites, filter) {
-            when (filter) {
-                "Favorites" -> trackSnapshot.filter { it.id in favorites }
-                "Albums" -> trackSnapshot.distinctBy { it.album.lowercase() }
-                "Artists" -> trackSnapshot.distinctBy { it.artist.lowercase() }
-                "Folders" -> trackSnapshot.distinctBy { it.folder.lowercase() }
-                else -> trackSnapshot
+        if (selectedGroup != null && filter in listOf("Albums", "Artists", "Folders")) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                IconButton(onClick = { selectedGroup = null }) {
+                    Icon(Icons.Default.ArrowBack, "Back to groups", tint = fg)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(selectedGroup ?: "", color = fg, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${groupTracks.size} tracks", color = muted, fontSize = 11.sp)
+                }
+                IconButton(onClick = { onPlayGroup(groupTracks) }, enabled = groupTracks.isNotEmpty()) {
+                    Icon(Icons.Default.PlayArrow, "Play group", tint = fg)
+                }
             }
-        }
-        LazyColumn {
-            items(shown, key = { it.id }) { track ->
-                val title = when (filter) {
-                    "Albums" -> track.album
-                    "Artists" -> track.artist
-                    "Folders" -> track.folder.substringAfterLast('/').ifBlank { track.folder }
-                    else -> null
+            LazyColumn {
+                items(groupTracks, key = { it.id }) { track ->
+                    TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {
+                        IconButton(onClick = { onFavorite(track.id) }) {
+                            Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+                        }
+                    })
                 }
-                val subtitle = when (filter) {
-                    "Albums" -> "${albumCounts[track.album] ?: 0} tracks • ${track.artist}"
-                    "Artists" -> "${artistCounts[track.artist] ?: 0} tracks"
-                    "Folders" -> "${track.folder} • ${folderCounts[track.folder] ?: 0} tracks"
-                    else -> null
-                }
-                TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {
-                    IconButton(onClick = { onFavorite(track.id) }) {
-                        Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+            }
+        } else {
+            LazyColumn {
+                items(shown, key = { it.id }) { track ->
+                    val title = when (filter) {
+                        "Albums" -> track.album
+                        "Artists" -> track.artist
+                        "Folders" -> track.folder.substringAfterLast('/').ifBlank { track.folder }
+                        else -> null
                     }
-                }, displayTitle = title, displaySubtitle = subtitle)
+                    val subtitle = when (filter) {
+                        "Albums" -> "${albumCounts[track.album] ?: 0} tracks • ${track.artist}"
+                        "Artists" -> "${artistCounts[track.artist] ?: 0} tracks"
+                        "Folders" -> "${track.folder} • ${folderCounts[track.folder] ?: 0} tracks"
+                        else -> null
+                    }
+                    val groupedTracks = when (filter) {
+                        "Albums" -> albumGroups[track.album.lowercase()].orEmpty()
+                        "Artists" -> artistGroups[track.artist.lowercase()].orEmpty()
+                        "Folders" -> folderGroups[track.folder.lowercase()].orEmpty()
+                        else -> emptyList()
+                    }
+                    val isGroup = filter in listOf("Albums", "Artists", "Folders")
+                    TrackRow(track, false, fg, muted, divider,
+                        onClick = { if (isGroup) selectedGroup = when (filter) {
+                            "Albums" -> track.album
+                            "Artists" -> track.artist
+                            else -> track.folder
+                        } else onPlay(track) },
+                        trailing = {
+                            if (isGroup) {
+                                IconButton(onClick = { onPlayGroup(groupedTracks) }, enabled = groupedTracks.isNotEmpty()) {
+                                    Icon(Icons.Default.PlayArrow, "Play group", tint = fg)
+                                }
+                            } else {
+                                IconButton(onClick = { onFavorite(track.id) }) {
+                                    Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+                                }
+                            }
+                        },
+                        displayTitle = title, displaySubtitle = subtitle
+                    )
+                }
             }
         }
     }
