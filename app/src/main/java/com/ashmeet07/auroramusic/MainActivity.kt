@@ -809,6 +809,7 @@ private fun AuroraApp(
                             appIconStyle, onAppIconChange, spatialAudioStatus, visualizerBars, onVisualizer, onStopVisualizer,
                             fadeTransitionEnabled, onFadeTransitionChange,
                             eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange,
+                            if (lyricLines.isNotEmpty()) "Synchronized LRC lyrics loaded" else if (plainLyrics.isNotBlank()) "Text lyrics loaded" else "Choose a local lyrics file",
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
                     }
@@ -1377,7 +1378,7 @@ private fun SettingsScreen(
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
-    onEqBandChange: (Int, Int) -> Unit,
+    onEqBandChange: (Int, Int) -> Unit, lyricsStatus: String,
     selectedMusicFolder: String?, onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
  ) {
@@ -1433,8 +1434,8 @@ private fun SettingsScreen(
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("LIBRARY & PRIVACY", surface, fg, muted) {
-                SettingLine(Icons.Default.Folder, "Music folders", selectedMusicFolder?.substringAfterLast(":") ?: "Choose a music folder", fg, muted, onChooseFolder)
-                SettingLine(Icons.Default.Lyrics, "Lyrics", "Choose a local lyrics file", fg, muted, onLyrics)
+                SettingLine(Icons.Default.Folder, "Music folders", selectedMusicFolder?.substringAfterLast(":")?.ifBlank { "All music folders" } ?: "Choose a music folder", fg, muted, onChooseFolder)
+                SettingLine(Icons.Default.Lyrics, "Lyrics", lyricsStatus, fg, muted, onLyrics)
                 SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted) { showStatsDialog = true }
                 SettingLine(Icons.Default.Backup, "Export backup", "Save favorites, playlists and settings", fg, muted, onBackup)
                 SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported Aurora backup", fg, muted, onRestore)
