@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1271,9 +1272,20 @@ private fun SearchScreen(
             singleLine = true, shape = RoundedCornerShape(18.dp)
         )
         Spacer(Modifier.height(12.dp))
-        val filtered = remember(trackSnapshot, query) {
-            if (query.isBlank()) trackSnapshot else trackSnapshot.filter {
-                it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
+        var filtered by remember(trackSnapshot) { mutableStateOf(trackSnapshot) }
+        LaunchedEffect(trackSnapshot, query) {
+            val searchTerm = query.trim()
+            if (searchTerm.isBlank()) {
+                filtered = trackSnapshot
+            } else {
+                delay(120L)
+                filtered = withContext(Dispatchers.Default) {
+                    trackSnapshot.filter {
+                        it.title.contains(searchTerm, true) ||
+                            it.artist.contains(searchTerm, true) ||
+                            it.album.contains(searchTerm, true)
+                    }
+                }
             }
         }
         if (filtered.isEmpty()) {
