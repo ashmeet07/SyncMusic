@@ -25,12 +25,15 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
-        run: gradle :app:assembleDebug
+      - name: Run unit tests, Android lint and build debug APK
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Name APK MusicPlayer.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MusicPlayer.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aurora-music-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Music-Player-APK
+          path: app/build/outputs/apk/debug/MusicPlayer.apk
           if-no-files-found: error
