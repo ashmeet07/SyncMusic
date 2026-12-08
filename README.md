@@ -17,7 +17,7 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 - Play/pause, next/previous, seeking, queue reorder/removal, shuffle, repeat and playback speed.
 - Mini-player and full-screen player.
 - Sleep timer, audio-focus handling and automatic pause when headphones are disconnected.
-- Optional track fade: a fade-out/fade-in transition between items. This is not an overlapping two-player crossfade.
+- Optional 2-second overlapping crossfade using a secondary Media3 player, with equal-power volume ramps and a short decoder handoff. It is disabled during shuffle and repeat-one modes and falls back to normal playlist transitions if the next decoder is not ready.
 
 ### Audio and visual experience
 - Pure-black AMOLED dark theme and pure-white light theme, plus Aurora teal/blue/violet accents.
@@ -36,7 +36,7 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 
 - Aurora does not include a Dolby Atmos decoder or Dolby license. Atmos rendering, head tracking and spatial effects are available only when supported and enabled by the Android version, device, audio route and licensed system software. The app reports Android spatializer status instead of claiming Atmos support.
 - Lossless and high-resolution file playback depends on the source file and Android/device decoders. Aurora does not upsample audio or claim bit-perfect output.
-- The current track fade is not a true overlapping crossfade. A 2-second dual-player crossfade is still a separate playback-engine milestone.
+- Crossfade is currently disabled during shuffle and repeat-one modes; the player falls back to normal transitions if the secondary decoder cannot prepare in time. Physical-device validation is required for audio-session/equalizer behavior during overlapping playback.
 - ReplayGain, writing metadata tags into the original audio files, Android Auto, home-screen widgets and smart playlists are not implemented in this branch.
 - Physical-device testing is required for background playback, audio effects, permissions, launcher icon refresh and device-specific audio behavior.
 
