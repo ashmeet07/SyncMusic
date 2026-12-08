@@ -156,6 +156,7 @@ class PlaybackService : MediaSessionService() {
             effect.enabled = preferences.getBoolean("eq_enabled", false)
             applyEqualizerLevels(levels)
         }.onFailure {
+            runCatching { audioEqualizer?.release() }
             audioEqualizer = null
             preferences.edit().putInt("eq_band_count", 0).apply()
         }
