@@ -25,7 +25,7 @@ Run this checklist on the target Android phone after installing the debug APK. C
 - [ ] Change playback speed during playback and verify the crossfade remains aligned.
 - [ ] Lock the phone and test notification, lock-screen and Bluetooth media controls.
 - [ ] Disconnect wired/Bluetooth headphones and confirm playback pauses.
-- [ ] Test sleep timer and confirm playback pauses when it expires.
+- [ ] Test sleep timer, background the app or recreate the Activity, and confirm playback still pauses when the deadline expires.
 - [ ] Adjust each equalizer band and verify the sound changes; test after changing tracks and during crossfade.
 - [ ] Grant audio-capture permission and verify the live waveform responds to music; close the visualizer and confirm capture stops.
 - [ ] Load an LRC file with multiple timestamps on one line and confirm lyric timing; load plain text lyrics.
