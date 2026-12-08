@@ -68,9 +68,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.google.common.util.concurrent.ListenableFuture
 
-private val AuroraTeal = Color(0xFF69E6D0)
-private val AuroraBlue = Color(0xFF5798F7)
-private val AuroraViolet = Color(0xFF9B7BFA)
+private val SyncBlue = Color(0xFF4D8DFF)
+private val SyncCyan = Color(0xFF32D6C0)
 
 data class MusicPlaylist(val name: String, val trackIds: List<Long>)
 data class LyricLine(val timeMs: Long, val text: String)
@@ -101,7 +100,7 @@ data class Track(
 )
 
 private enum class Destination(val label: String) {
-    HOME("Home"), SEARCH("Search"), LIBRARY("Library"), PLAYLISTS("Playlists"), SETTINGS("Settings")
+    HOME("Preview"), SEARCH("Search"), LIBRARY("Library"), PLAYLISTS("Playlists"), SETTINGS("Settings")
 }
 
 private fun musicFolderLabel(uriString: String?): String {
@@ -140,7 +139,6 @@ class MainActivity : ComponentActivity() {
     private var eqMax by mutableIntStateOf(1500)
     private var permissionGranted by mutableStateOf(false)
     private var playbackSpeed by mutableStateOf(1f)
-    private var appIconStyle by mutableStateOf("dark")
     private var spatialAudioStatus by mutableStateOf("Checking device support…")
     private var playCount by mutableStateOf(0)
     private var selectedMusicFolder by mutableStateOf<String?>(null)
@@ -190,7 +188,6 @@ class MainActivity : ComponentActivity() {
                 .put("playbackSpeed", playbackSpeed)
                 .put("playCount", playCount)
                 .put("themeDark", prefs.getBoolean("theme_dark", true))
-                .put("appIconStyle", appIconStyle)
                 .put("fadeTransition", fadeTransitionEnabled)
                 .put("eqLevels", prefs.getString("eq_levels", ""))
                 .put("eqEnabled", prefs.getBoolean("eq_enabled", false))
@@ -201,7 +198,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val output = contentResolver.openOutputStream(it) ?: throw IllegalStateException("Unable to create backup file")
                 output.bufferedWriter().use { writer -> writer.write(backup.toString(2)) }
-                android.widget.Toast.makeText(this, "Aurora backup exported", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "SyncMusic backup exported", android.widget.Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "Backup export failed", android.widget.Toast.LENGTH_LONG).show()
             }
@@ -222,7 +219,6 @@ class MainActivity : ComponentActivity() {
                 playbackSpeed = backup.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
                 eqEnabled = backup.optBoolean("eqEnabled", false)
                 playCount = backup.optInt("playCount", 0).coerceAtLeast(0)
-                appIconStyle = if (backup.optString("appIconStyle", "dark") == "teal") "teal" else "dark"
                 fadeTransitionEnabled = backup.optBoolean("fadeTransition", false)
                 favoriteIds = restoredFavorites
                 prefs.edit()
@@ -231,7 +227,6 @@ class MainActivity : ComponentActivity() {
                     .putFloat("playback_speed", playbackSpeed)
                     .putInt("play_count", playCount)
                     .putBoolean("theme_dark", backup.optBoolean("themeDark", true))
-                    .putString("app_icon_style", appIconStyle)
                     .putBoolean("fade_transition", fadeTransitionEnabled)
                     .putString("eq_levels", backup.optString("eqLevels", ""))
                     .putBoolean("eq_enabled", eqEnabled)
@@ -240,8 +235,7 @@ class MainActivity : ComponentActivity() {
                     .putString("music_folder", backup.optString("musicFolder", "").takeIf { it.isNotBlank() })
                     .putString("metadata_overrides", backup.optString("metadataOverrides", "{}"))
                     .apply()
-                applyLauncherIcon(appIconStyle)
-                android.widget.Toast.makeText(this, "Aurora backup restored", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "SyncMusic backup restored", android.widget.Toast.LENGTH_SHORT).show()
                 recreate()
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "This backup file could not be restored", android.widget.Toast.LENGTH_LONG).show()
@@ -313,22 +307,6 @@ class MainActivity : ComponentActivity() {
                 else -> "Supported • enable in Android sound settings"
             }
         }.getOrElse { "Spatial audio status unavailable" }
-    }
-
-    private fun toggleLauncherIcon() {
-        appIconStyle = if (appIconStyle == "dark") "teal" else "dark"
-        getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("app_icon_style", appIconStyle).apply()
-        applyLauncherIcon(appIconStyle)
-        android.widget.Toast.makeText(this, "Launcher icon updated", android.widget.Toast.LENGTH_SHORT).show()
-    }
-
-    private fun applyLauncherIcon(style: String) {
-        val dark = ComponentName(this, "$packageName.AuroraDarkIcon")
-        val teal = ComponentName(this, "$packageName.AuroraTealIcon")
-        val enableDark = if (style != "teal") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        val enableTeal = if (style == "teal") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        packageManager.setComponentEnabledSetting(dark, enableDark, PackageManager.DONT_KILL_APP)
-        packageManager.setComponentEnabledSetting(teal, enableTeal, PackageManager.DONT_KILL_APP)
     }
 
     private fun openSystemEqualizer() {
@@ -425,9 +403,7 @@ class MainActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
         playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
         fadeTransitionEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE).getBoolean("fade_transition", false)
-        appIconStyle = if (getSharedPreferences("aurora_library", MODE_PRIVATE).getString("app_icon_style", "dark") == "teal") "teal" else "dark"
         spatialAudioStatus = readSpatialAudioStatus()
-        applyLauncherIcon(appIconStyle)
         playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
         eqEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE).getBoolean("eq_enabled", false)
         selectedMusicFolder = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("music_folder", null)
@@ -436,7 +412,7 @@ class MainActivity : ComponentActivity() {
             ?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         permissionGranted = hasAudioPermission()
         setContent {
-            AuroraApp(
+            SyncMusicApp(
                 tracks = tracks,
                 favorites = favoriteIds,
                 onFavorite = { id ->
@@ -485,8 +461,6 @@ class MainActivity : ComponentActivity() {
                     player?.setPlaybackSpeed(speed)
                 },
                 playCount = playCount,
-                appIconStyle = appIconStyle,
-                onAppIconChange = { toggleLauncherIcon() },
                 spatialAudioStatus = spatialAudioStatus,
                 visualizerBars = visualizerBars,
                 onVisualizer = { openVisualizer() },
@@ -801,7 +775,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuroraApp(
+private fun SyncMusicApp(
     tracks: List<Track>,
     favorites: Set<Long>,
     onFavorite: (Long) -> Unit,
@@ -820,7 +794,7 @@ private fun AuroraApp(
     onSpeedChange: (Float) -> Unit,
     onSleepTimer: (Long) -> Unit,
     playCount: Int,
-    appIconStyle: String, onAppIconChange: () -> Unit, spatialAudioStatus: String,
+    spatialAudioStatus: String,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
@@ -851,11 +825,11 @@ private fun AuroraApp(
     var editArtist by remember { mutableStateOf("") }
     var editAlbum by remember { mutableStateOf("") }
     val bg = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val surface = if (dark) Color(0xFF101416) else Color(0xFFF2F5F5)
-    val foreground = if (dark) Color.White else Color.Black
-    val secondary = if (dark) Color(0xFF9A9A9A) else Color(0xFF737373)
-    val divider = if (dark) Color(0xFF262626) else Color(0xFFEAEAEA)
-    val accent = if (dark) AuroraTeal else Color(0xFF176B62)
+    val surface = if (dark) Color(0xFF111722) else Color(0xFFF3F6FC)
+    val foreground = if (dark) Color(0xFFF6F8FC) else Color(0xFF111827)
+    val secondary = if (dark) Color(0xFF9AA7BA) else Color(0xFF687386)
+    val divider = if (dark) Color(0xFF273244) else Color(0xFFE1E7F0)
+    val accent = if (dark) SyncBlue else Color(0xFF245FCC)
 
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
@@ -907,7 +881,7 @@ private fun AuroraApp(
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
-                            appIconStyle, onAppIconChange, spatialAudioStatus, visualizerBars, onVisualizer, onStopVisualizer,
+                            spatialAudioStatus, visualizerBars, onVisualizer, onStopVisualizer,
                             fadeTransitionEnabled, onFadeTransitionChange,
                             eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange, eqEnabled, onEqEnabledChange,
                             if (lyricLines.isNotEmpty()) "Synchronized LRC lyrics loaded" else if (plainLyrics.isNotBlank()) "Text lyrics loaded" else "Choose a local lyrics file",
@@ -975,7 +949,7 @@ private fun AuroraApp(
                             OutlinedTextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Title") }, singleLine = true)
                             OutlinedTextField(value = editArtist, onValueChange = { editArtist = it }, label = { Text("Artist") }, singleLine = true)
                             OutlinedTextField(value = editAlbum, onValueChange = { editAlbum = it }, label = { Text("Album") }, singleLine = true)
-                            Text("These changes affect Aurora's display and backup, not the original audio file tags.", color = secondary, fontSize = 10.sp)
+                            Text("These changes affect SyncMusic's display and backup, not the original audio file tags.", color = secondary, fontSize = 10.sp)
                         }
                     },
                     confirmButton = {
@@ -1086,23 +1060,24 @@ private fun FullPlayerScreen(
 private fun Header(
     dark: Boolean, foreground: Color, secondary: Color, onTheme: () -> Unit, onScan: () -> Unit
 ) {
-    val themeIconRotation by animateFloatAsState(if (dark) 0f else 180f, animationSpec = tween(350), label = "theme icon rotation")
     Row(
-        Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 20.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(foreground),
+            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(SyncBlue, SyncCyan))),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.GraphicEq, null, tint = if (dark) Color.Black else Color.White, modifier = Modifier.size(23.dp)) }
-        Column(Modifier.padding(start = 11.dp).weight(1f)) {
-            Text("AURORA", color = foreground, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Text("MUSIC • OFFLINE", color = secondary, fontSize = 9.sp, letterSpacing = 1.8.sp)
+        ) { Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(25.dp)) }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("SyncMusic", color = foreground, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Text("MUSIC THAT MOVES WITH YOU", color = secondary, fontSize = 8.sp, letterSpacing = 1.25.sp)
         }
-        IconButton(onClick = onScan) { Icon(Icons.Default.Refresh, "Rescan library", tint = secondary) }
-        IconButton(onClick = onTheme) {
-            Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                "Toggle appearance", tint = foreground, modifier = Modifier.graphicsLayer { rotationZ = themeIconRotation })
+        IconButton(onClick = onScan, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Default.Refresh, "Rescan music library", tint = secondary)
+        }
+        IconButton(onClick = onTheme, modifier = Modifier.size(48.dp)) {
+            Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Toggle appearance", tint = foreground)
         }
     }
 }
@@ -1116,83 +1091,120 @@ private fun HomeScreen(
     onOpenAll: () -> Unit, onOpenFavorites: () -> Unit, onOpenAlbums: () -> Unit
 ) {
     LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 18.dp)
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Good evening", color = muted, fontSize = 13.sp)
-                    Text("Feel every frequency.", color = fg, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                    Text("YOUR MUSIC SPACE", color = muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                    Text("Made for listening.", color = fg, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Your library, always within reach.", color = muted, fontSize = 12.sp)
                 }
-                Surface(color = surface, shape = CircleShape) {
-                    IconButton(onClick = onShowQueue) { Icon(Icons.Default.QueueMusic, "Open queue", tint = fg) }
+                FilledTonalIconButton(onClick = onShowQueue, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.QueueMusic, "Open playback queue")
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            Box(
-                Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp))
-                    .background(Brush.linearGradient(listOf(AuroraTeal.copy(alpha = 0.13f), AuroraBlue.copy(alpha = 0.10f), AuroraViolet.copy(alpha = 0.13f)))).padding(19.dp)
+        }
+        item {
+            Surface(
+                color = surface,
+                shape = RoundedCornerShape(26.dp),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = if (current != null) onOpenPlayer else onOpenAll)
             ) {
-                Column(Modifier.align(Alignment.TopStart)) {
-                    Text("YOUR MUSIC. YOUR MOMENT.", color = muted, fontSize = 9.sp,
-                        letterSpacing = 2.2.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Music, without\ndistractions.", color = fg, fontSize = 25.sp,
-                        lineHeight = 29.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Everything you love, in one place.", color = muted, fontSize = 11.sp)
+                Box(Modifier.background(
+                    Brush.linearGradient(listOf(accent.copy(alpha = 0.20f), SyncCyan.copy(alpha = 0.10f), surface))
+                ).padding(18.dp)) {
+                    if (current != null) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("LISTENING PREVIEW", color = accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.weight(1f))
+                                Surface(color = accent.copy(alpha = 0.14f), shape = CircleShape) {
+                                    Text(if (playing) "NOW PLAYING" else "PAUSED", color = accent, fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TrackArtwork(current, Modifier.size(104.dp), RoundedCornerShape(18.dp))
+                                Column(Modifier.weight(1f).padding(start = 15.dp)) {
+                                    Text(current.title, color = fg, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(current.artist, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(12.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.GraphicEq, null, tint = accent, modifier = Modifier.size(17.dp))
+                                        Text("Open full player", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(start = 6.dp))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Column {
+                            Text("LISTEN YOUR WAY", color = accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(10.dp))
+                            Text("A better place\nfor your music.", color = fg, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Play what you love. Keep it all on your device.", color = muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(16.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = onOpenAll, shape = RoundedCornerShape(14.dp)) {
+                                    Icon(Icons.Default.LibraryMusic, null, modifier = Modifier.size(17.dp))
+                                    Text(" Explore library", modifier = Modifier.padding(start = 5.dp))
+                                }
+                                OutlinedButton(onClick = onScan, shape = RoundedCornerShape(14.dp)) {
+                                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(17.dp))
+                                    Text(" Scan", modifier = Modifier.padding(start = 5.dp))
+                                }
+                            }
+                        }
+                    }
                 }
-                Icon(Icons.Default.GraphicEq, null, tint = muted.copy(alpha = 0.72f),
-                    modifier = Modifier.align(Alignment.BottomEnd).size(72.dp))
             }
-            Spacer(Modifier.height(22.dp))
-            SectionTitle("Your library", " ${tracks.size} songs", fg, muted)
-            Spacer(Modifier.height(11.dp))
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickTile("All songs", Icons.Default.MusicNote, "${tracks.size}", surface, fg, muted, Modifier.weight(1f), onOpenAll)
-                QuickTile("Favorites", Icons.Default.Favorite, "${favorites.size}", surface, fg, muted, Modifier.weight(1f), onOpenFavorites)
-                QuickTile("Albums", Icons.Default.Album, "Explore", surface, fg, muted, Modifier.weight(1f), onOpenAlbums)
+                QuickTile("All songs", Icons.Default.MusicNote, tracks.size.toString(), surface, fg, muted, Modifier.weight(1f), onOpenAll)
+                QuickTile("Favorites", Icons.Default.Favorite, favorites.size.toString(), surface, fg, muted, Modifier.weight(1f), onOpenFavorites)
+                QuickTile("Albums", Icons.Default.Album, "Browse", surface, fg, muted, Modifier.weight(1f), onOpenAlbums)
             }
-            Spacer(Modifier.height(23.dp))
-            SectionTitle("Recently added", "SEE ALL", fg, muted, onAction = onOpenAll)
-            Spacer(Modifier.height(7.dp))
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Recently added", color = fg, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("${tracks.size} tracks in your library", color = muted, fontSize = 11.sp)
+                }
+                TextButton(onClick = onOpenAll) { Text("SEE ALL", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+            }
         }
         if (tracks.isEmpty()) {
             item {
-                Surface(color = surface, shape = RoundedCornerShape(20.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LibraryMusic, null, tint = muted, modifier = Modifier.size(38.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text("Your music starts here", color = fg, fontWeight = FontWeight.SemiBold)
-                        Text("Give Aurora access to audio on your device.", color = muted, fontSize = 12.sp)
+                Surface(color = surface, shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.LibraryMusic, null, tint = accent, modifier = Modifier.size(42.dp))
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = onScan) { Text("Scan device") }
+                        Text("Your library is waiting", color = fg, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Scan your device to find locally stored music.", color = muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(14.dp))
+                        Button(onClick = onScan, shape = RoundedCornerShape(14.dp)) { Text("Scan music") }
                     }
                 }
             }
         } else {
             items(tracks.take(12), key = { it.id }) { track ->
-                TrackRow(
-                    track, current?.id == track.id, fg, muted, divider,
+                TrackRow(track, current?.id == track.id, fg, muted, divider,
                     onClick = { onPlay(track) },
                     trailing = {
                         IconButton(onClick = { onFavorite(track.id) }) {
-                            Icon(Icons.Default.Favorite, "Favorite",
-                                tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+                            Icon(Icons.Default.Favorite, "Toggle favorite",
+                                tint = if (track.id in favorites) Color(0xFFFF6482) else muted)
                         }
-                    }
-                )
-            }
-        }
-        if (current != null) {
-            item {
-                Spacer(Modifier.height(16.dp))
-                SectionTitle("Now playing", "QUEUE", fg, muted, onAction = onShowQueue)
-                Spacer(Modifier.height(10.dp))
-                PlayerHero(current, playing, fg, muted, surface, accent, onOpenPlayer)
-                TextButton(onClick = onShowQueue, modifier = Modifier.fillMaxWidth().wrapContentWidth(Alignment.End)) {
-                    Text("View queue", color = accent)
-                }
+                    })
             }
         }
     }
@@ -1629,7 +1641,7 @@ private fun SettingsScreen(
     dark: Boolean, onDark: (Boolean) -> Unit, fg: Color, muted: Color,
     surface: Color, divider: Color, accent: Color,
     playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
-    playCount: Int, appIconStyle: String, onAppIconChange: () -> Unit, spatialAudioStatus: String,
+    playCount: Int, spatialAudioStatus: String,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
@@ -1644,11 +1656,12 @@ private fun SettingsScreen(
     var showVisualizerDialog by remember { mutableStateOf(false) }
     var showEqualizerDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showAudioInfo by remember { mutableStateOf(false) }
     LaunchedEffect(visualizerBars) { if (visualizerBars.any { it > 0f }) showVisualizerDialog = true }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
             Text("Settings", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Make Aurora yours", color = muted, fontSize = 12.sp)
+            Text("Make SyncMusic yours", color = muted, fontSize = 12.sp)
             Spacer(Modifier.height(18.dp))
             SettingsGroup("APPEARANCE", surface, fg, muted) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1659,8 +1672,6 @@ private fun SettingsScreen(
                     }
                     Switch(checked = dark, onCheckedChange = onDark)
                 }
-                
-                SettingLine(Icons.Default.Apps, "App icon", "${if (appIconStyle == "dark") "Monochrome black" else "Aurora teal"} • Tap to switch", fg, muted, onAppIconChange)
                 SettingLine(Icons.Default.AutoAwesome, "Live visualizer", "Real-time waveform from the playing track • Tap to open", fg, muted) { showVisualizerDialog = true; onVisualizer() }
             }
             Spacer(Modifier.height(14.dp))
@@ -1679,12 +1690,12 @@ private fun SettingsScreen(
                     if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
                     else android.widget.Toast.makeText(context, "Android sound settings are unavailable", android.widget.Toast.LENGTH_SHORT).show()
                 }
-                SettingLine(Icons.Default.SpatialAudio, "Dolby Atmos & head tracking", "Aurora does not decode Atmos; Android and certified devices manage these effects", fg, muted) {
+                SettingLine(Icons.Default.SpatialAudio, "Dolby Atmos & head tracking", "Atmos and head tracking are managed by Android and supported device audio systems.", fg, muted) {
                     val intent = android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
                     if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
                     else android.widget.Toast.makeText(context, "Device audio settings are unavailable", android.widget.Toast.LENGTH_SHORT).show()
                 }
-                SettingLine(Icons.Default.HighQuality, "Lossless & Hi-Res audio", "Playback depends on source format and Android device decoders; no upsampling", fg, muted)
+                SettingLine(Icons.Default.HighQuality, "Lossless & Hi-Res audio", "Playback depends on source format and Android device decoders; no upsampling", fg, muted) { showAudioInfo = true }
                 SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
                 SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically • Tap to set", fg, muted) { showTimerDialog = true }
             }
@@ -1697,12 +1708,20 @@ private fun SettingsScreen(
                 SettingLine(Icons.Default.Lyrics, "Lyrics", lyricsStatus, fg, muted, onLyrics)
                 SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted) { showStatsDialog = true }
                 SettingLine(Icons.Default.Backup, "Export backup", "Save favorites, playlists and settings", fg, muted, onBackup)
-                SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported Aurora backup", fg, muted, onRestore)
+                SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported SyncMusic backup", fg, muted, onRestore)
             }
             Spacer(Modifier.height(18.dp))
-            Text("AURORA MUSIC  •  VERSION 0.3.0", color = muted, fontSize = 9.sp,
+            Text("SYNCMUSIC MUSIC  •  VERSION 0.3.0", color = muted, fontSize = 9.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
         }
+    }
+    if (showAudioInfo) {
+        AlertDialog(
+            onDismissRequest = { showAudioInfo = false },
+            title = { Text("Lossless and Hi-Res playback") },
+            text = { Text("SyncMusic plays supported local audio formats using the Android device's available decoders. Actual sample rate, bit depth and output quality depend on the source file, Android audio path and connected hardware. The app does not upsample or claim bit-perfect output.", color = muted, fontSize = 12.sp) },
+            confirmButton = { TextButton(onClick = { showAudioInfo = false }) { Text("Got it") } }
+        )
     }
     if (showStatsDialog) {
         AlertDialog(
@@ -1720,7 +1739,7 @@ private fun SettingsScreen(
     if (showEqualizerDialog) {
         AlertDialog(
             onDismissRequest = { showEqualizerDialog = false },
-            title = { Text("Aurora equalizer") },
+            title = { Text("SyncMusic equalizer") },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1745,7 +1764,7 @@ private fun SettingsScreen(
     if (showVisualizerDialog) {
         AlertDialog(
             onDismissRequest = { showVisualizerDialog = false; onStopVisualizer() },
-            title = { Text("Aurora live visualizer") },
+            title = { Text("SyncMusic live visualizer") },
             text = {
                 if (visualizerBars.none { it > 0.05f }) {
                     Text("Start playback and allow audio capture to see the live spectrum.", color = muted, fontSize = 12.sp)
@@ -1817,13 +1836,23 @@ private fun SettingLine(
     icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
     fg: Color, muted: Color, onClick: (() -> Unit)? = null
 ) {
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick?.invoke() } else Modifier).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = muted, modifier = Modifier.size(20.dp))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(title, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = muted, fontSize = 10.sp)
+    Row(
+        Modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .heightIn(min = 64.dp)
+            .padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp))
+                .background(SyncBlue.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, tint = SyncBlue, modifier = Modifier.size(20.dp)) }
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
+            Text(title, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = muted, fontSize = 10.sp, lineHeight = 14.sp)
         }
-        if (onClick != null) Icon(Icons.Default.ChevronRight, null, tint = muted, modifier = Modifier.size(18.dp))
+        if (onClick != null) Icon(Icons.Default.ChevronRight, null, tint = muted, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1840,7 +1869,7 @@ private fun TrackRow(
         ) {
             TrackArtwork(track, Modifier.size(52.dp), RoundedCornerShape(9.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
-                Text(displayTitle ?: track.title, color = if (selected) AuroraTeal else fg,
+                Text(displayTitle ?: track.title, color = if (selected) SyncBlue else fg,
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(displaySubtitle ?: track.artist, color = muted, fontSize = 11.sp,
