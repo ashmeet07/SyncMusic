@@ -103,6 +103,15 @@ private enum class Destination(val label: String) {
     HOME("Home"), SEARCH("Search"), LIBRARY("Library"), PLAYLISTS("Playlists"), SETTINGS("Settings")
 }
 
+private fun musicFolderLabel(uriString: String?): String {
+    if (uriString.isNullOrBlank()) return "Choose a music folder"
+    return runCatching {
+        DocumentsContract.getTreeDocumentId(Uri.parse(uriString))
+            .substringAfter(':').trim('/')
+            .ifBlank { "All music folders" }
+    }.getOrDefault("Selected folder")
+}
+
 class MainActivity : ComponentActivity() {
     private var player: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -147,6 +156,9 @@ class MainActivity : ComponentActivity() {
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let {
             try { contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            selectedMusicFolder?.takeIf { previous -> previous != it.toString() }?.let { previous ->
+                runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(previous), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            }
             selectedMusicFolder = it.toString()
             getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("music_folder", it.toString()).apply()
             if (hasAudioPermission()) scanMusic()
@@ -1657,7 +1669,7 @@ private fun SettingsScreen(
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("LIBRARY & PRIVACY", surface, fg, muted) {
-                SettingLine(Icons.Default.Folder, "Music folders", selectedMusicFolder?.substringAfterLast(":")?.ifBlank { "All music folders" } ?: "Choose a music folder", fg, muted, onChooseFolder)
+                SettingLine(Icons.Default.Folder, "Music folders", musicFolderLabel(selectedMusicFolder), fg, muted, onChooseFolder)
                 if (selectedMusicFolder != null) {
                     SettingLine(Icons.Default.FolderOff, "Use all folders", "Remove the selected folder filter", fg, muted, onClearFolder)
                 }
