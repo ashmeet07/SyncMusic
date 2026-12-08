@@ -16,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -23,6 +25,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +36,15 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 
+private val ElectricBlue = Color(0xFF009EFF)
+private val BrightCyan = Color(0xFF00EAFF)
+private val NeonGreen = Color(0xFF00FF88)
+private val SignalOrange = Color(0xFFFF4800)
+private val Ink = Color(0xFF080B10)
+private val RaisedInk = Color(0xFF111821)
+private val MainText = Color(0xFFF3F8FC)
+private val MutedText = Color(0xFF8997A6)
+
 data class Track(
     val id: Long,
     val title: String,
@@ -42,9 +54,12 @@ data class Track(
     val uri: Uri
 )
 
+private enum class LibraryView { ALL, FAVORITES, PLAYLISTS, QUEUE }
+
 class MainActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
     private val tracks = mutableStateListOf<Track>()
+    private val queuedTracks = mutableStateListOf<Track>()
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
     private var permissionGranted by mutableStateOf(false)
@@ -60,12 +75,15 @@ class MainActivity : ComponentActivity() {
         player = ExoPlayer.Builder(this).build()
         permissionGranted = hasAudioPermission()
         setContent {
-            AuroraApp(
+            SyncMusicApp(
                 tracks = tracks,
+                queuedTracks = queuedTracks,
                 currentTrack = currentTrack,
                 isPlaying = isPlaying,
                 onScan = { requestOrScan() },
                 onPlay = { playTrack(it) },
+                onQueue = { track -> queuedTracks.add(track) },
+                onRemoveFromQueue = { track -> queuedTracks.remove(track) },
                 onToggle = { togglePlayback() },
                 onNext = { playNext() },
                 onPrevious = { playPrevious() }
@@ -141,12 +159,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playNext() {
-        val index = tracks.indexOf(currentTrack)
+        if (queuedTracks.isNotEmpty()) {
+            val next = queuedTracks.removeAt(0)
+            playTrack(next)
+            return
+        }
+        val index = tracks.indexOfFirst { it.id == currentTrack?.id }
         if (tracks.isNotEmpty()) playTrack(tracks[(index + 1).mod(tracks.size)])
     }
 
     private fun playPrevious() {
-        val index = tracks.indexOf(currentTrack)
+        val index = tracks.indexOfFirst { it.id == currentTrack?.id }
         if (tracks.isNotEmpty()) playTrack(tracks[(index - 1).mod(tracks.size)])
     }
 
@@ -156,262 +179,608 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AuroraTab { LIBRARY, LIKED, SETTINGS }
-
 @Composable
-private fun AuroraApp(
-    tracks: List<Track>, currentTrack: Track?, isPlaying: Boolean,
-    onScan: () -> Unit, onPlay: (Track) -> Unit, onToggle: () -> Unit,
-    onNext: () -> Unit, onPrevious: () -> Unit
+private fun SyncMusicApp(
+    tracks: List<Track>,
+    queuedTracks: List<Track>,
+    currentTrack: Track?,
+    isPlaying: Boolean,
+    onScan: () -> Unit,
+    onPlay: (Track) -> Unit,
+    onQueue: (Track) -> Unit,
+    onRemoveFromQueue: (Track) -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit
 ) {
-    var dark by remember { mutableStateOf(true) }
     var query by remember { mutableStateOf("") }
-    var selectedTab by remember { mutableStateOf(AuroraTab.LIBRARY) }
+    var selectedView by remember { mutableStateOf(LibraryView.ALL) }
+    var selectedPlaylist by remember { mutableStateOf<String?>(null) }
     var sortByTitle by remember { mutableStateOf(true) }
     var showDuration by remember { mutableStateOf(true) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showQuickMenu by remember { mutableStateOf(false) }
+    var menuTrack by remember { mutableStateOf<Track?>(null) }
+    var playlistTrack by remember { mutableStateOf<Track?>(null) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
     val likedIds = remember { mutableStateListOf<Long>() }
-
-    val background = if (dark) Color(0xFF08090D) else Color(0xFFF5F6F8)
-    val panel = if (dark) Color(0xFF151720) else Color.White
-    val foreground = if (dark) Color(0xFFF5F6FA) else Color(0xFF171923)
-    val secondary = if (dark) Color(0xFF969BA8) else Color(0xFF697080)
-    val accent = Color(0xFF9B8CFF)
-    val divider = if (dark) Color(0xFF292D38) else Color(0xFFE6E8ED)
+    val playlistNames = remember { mutableStateListOf<String>() }
+    val playlistContents = remember { mutableStateMapOf<String, List<Long>>() }
+    val listState = rememberLazyListState()
 
     val filtered = tracks.filter { track ->
         val matchesQuery = query.isBlank() ||
             track.title.contains(query, ignoreCase = true) ||
             track.artist.contains(query, ignoreCase = true) ||
             track.album.contains(query, ignoreCase = true)
-        val matchesTab = selectedTab != AuroraTab.LIKED || likedIds.contains(track.id)
-        matchesQuery && matchesTab
+        val matchesView = when (selectedView) {
+            LibraryView.ALL -> true
+            LibraryView.FAVORITES -> likedIds.contains(track.id)
+            LibraryView.PLAYLISTS -> selectedPlaylist != null &&
+                playlistContents[selectedPlaylist]?.contains(track.id) == true
+            LibraryView.QUEUE -> queuedTracks.any { it.id == track.id }
+        }
+        matchesQuery && matchesView
     }
-    val visibleTracks = if (sortByTitle) filtered.sortedBy { it.title.lowercase() }
+    val orderedTracks = if (sortByTitle) filtered.sortedBy { it.title.lowercase() }
         else filtered.sortedByDescending { it.duration }
+    val visibleTracks = if (selectedView == LibraryView.QUEUE) {
+        queuedTracks.filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
+    } else orderedTracks
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-        Surface(Modifier.fillMaxSize(), color = background) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                when (selectedTab) {
-                    AuroraTab.LIBRARY, AuroraTab.LIKED -> {
-                        Column(Modifier.weight(1f)) {
-                            Spacer(Modifier.height(26.dp))
-                            Text("A U R O R A", color = accent, fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold, letterSpacing = 3.5.sp)
-                            Text(
-                                if (selectedTab == AuroraTab.LIKED) "Your favourites" else "Sound, without limits.",
-                                color = foreground, fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 8.dp)
-                            )
-                            Text(
-                                if (selectedTab == AuroraTab.LIKED) visibleTracks.size.toString() + " liked tracks"
-                                else tracks.size.toString() + " songs on this device",
-                                color = secondary, fontSize = 13.sp,
-                                modifier = Modifier.padding(top = 5.dp, bottom = 18.dp)
-                            )
-                            OutlinedTextField(
-                                value = query, onValueChange = { query = it },
-                                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
-                                placeholder = { Text("Search songs, artists, albums…", color = secondary) },
-                                leadingIcon = { Text("🔎", fontSize = 17.sp) },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = accent, unfocusedBorderColor = divider,
-                                    focusedTextColor = foreground, unfocusedTextColor = foreground,
-                                    cursorColor = accent
-                                )
-                            )
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    if (selectedTab == AuroraTab.LIKED) "LIKED TRACKS" else "YOUR LIBRARY",
-                                    color = secondary, fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = { sortByTitle = !sortByTitle }) {
-                                    Text(if (sortByTitle) "A–Z ↕" else "Duration ↕", color = accent)
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = ElectricBlue,
+        secondary = BrightCyan,
+        tertiary = NeonGreen,
+        background = Ink,
+        surface = RaisedInk,
+        onBackground = MainText,
+        onSurface = MainText
+    )) {
+        Box(Modifier.fillMaxSize().background(Ink)) {
+            Column(
+                Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.weight(1f).height(54.dp),
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp),
+                        placeholder = { Text("Search songs, artists, albums", color = MutedText, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search", tint = BrightCyan) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = MutedText)
                                 }
                             }
-                            if (visibleTracks.isEmpty()) {
-                                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(if (selectedTab == AuroraTab.LIKED) "💜" else "🎧", fontSize = 38.sp)
-                                        Spacer(Modifier.height(12.dp))
-                                        Text(
-                                            if (selectedTab == AuroraTab.LIKED) "No favourites yet" else "Your library is waiting",
-                                            color = foreground, fontWeight = FontWeight.SemiBold, fontSize = 17.sp
-                                        )
-                                        Text(
-                                            if (selectedTab == AuroraTab.LIKED) "Tap the heart on a track to save it here."
-                                            else "Allow audio access, then scan your device.",
-                                            color = secondary, fontSize = 12.sp
-                                        )
-                                        if (selectedTab == AuroraTab.LIBRARY) {
-                                            Spacer(Modifier.height(14.dp))
-                                            Button(onClick = onScan,
-                                                colors = ButtonDefaults.buttonColors(containerColor = accent)) {
-                                                Text("Scan music", color = Color.White)
-                                            }
-                                        }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            disabledBorderColor = Color.Transparent,
+                            focusedContainerColor = RaisedInk,
+                            unfocusedContainerColor = RaisedInk,
+                            focusedTextColor = MainText,
+                            unfocusedTextColor = MainText,
+                            cursorColor = BrightCyan
+                        )
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    IconButton(
+                        onClick = { showSettings = true },
+                        modifier = Modifier.size(48.dp).clip(CircleShape).background(RaisedInk)
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = BrightCyan)
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when (selectedView) {
+                                LibraryView.ALL -> "Your library"
+                                LibraryView.FAVORITES -> "Your favourites"
+                                LibraryView.PLAYLISTS -> selectedPlaylist ?: "Your playlists"
+                                LibraryView.QUEUE -> "Up next"
+                            },
+                            color = MainText, fontSize = 27.sp, fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.6).sp
+                        )
+                        Text(
+                            when (selectedView) {
+                                LibraryView.ALL -> "${tracks.size} songs on this device"
+                                LibraryView.FAVORITES -> "${visibleTracks.size} saved tracks"
+                                LibraryView.PLAYLISTS -> if (selectedPlaylist == null)
+                                    "${playlistNames.size} playlists" else "${visibleTracks.size} tracks"
+                                LibraryView.QUEUE -> "${queuedTracks.size} tracks in queue"
+                            },
+                            color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    if (selectedView == LibraryView.PLAYLISTS && selectedPlaylist != null) {
+                        IconButton(onClick = { selectedPlaylist = null }) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "All playlists", tint = BrightCyan)
+                        }
+                    }
+                    if (selectedView == LibraryView.ALL || selectedView == LibraryView.FAVORITES) {
+                        TextButton(onClick = { sortByTitle = !sortByTitle }) {
+                            Icon(
+                                if (sortByTitle) Icons.Filled.SortByAlpha else Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = ElectricBlue,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (sortByTitle) "A–Z" else "Length", color = ElectricBlue, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                if (selectedView == LibraryView.PLAYLISTS && selectedPlaylist == null) {
+                    if (playlistNames.isEmpty()) {
+                        EmptyState(
+                            title = "No playlists yet",
+                            subtitle = "Create a playlist from any song's options.",
+                            actionLabel = "Create playlist",
+                            onAction = { showCreatePlaylist = true }
+                        )
+                    } else {
+                        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 110.dp)) {
+                            items(playlistNames, key = { it }) { name ->
+                                Row(
+                                    Modifier.fillMaxWidth().clickable { selectedPlaylist = name }
+                                        .padding(vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                                            .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.QueueMusic, contentDescription = null, tint = Ink)
                                     }
-                                }
-                            } else {
-                                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
-                                    items(visibleTracks, key = { it.id }) { track ->
-                                        val selected = currentTrack?.id == track.id
-                                        Row(
-                                            Modifier.fillMaxWidth().clickable { onPlay(track) }.padding(vertical = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Box(
-                                                Modifier.size(48.dp).background(
-                                                    Brush.linearGradient(listOf(Color(0xFF5146A5), Color(0xFFB27BCE), Color(0xFF397D91))),
-                                                    RoundedCornerShape(13.dp)
-                                                ), contentAlignment = Alignment.Center
-                                            ) { Text(if (selected && isPlaying) "🎶" else "🎵", fontSize = 21.sp) }
-                                            Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
-                                                Text(track.title, color = if (selected) accent else foreground,
-                                                    fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-                                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(track.artist, color = secondary, fontSize = 12.sp,
-                                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            if (showDuration) Text(formatDuration(track.duration), color = secondary, fontSize = 11.sp)
-                                            TextButton(
-                                                onClick = {
-                                                    if (likedIds.contains(track.id)) likedIds.remove(track.id)
-                                                    else likedIds.add(track.id)
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 7.dp)
-                                            ) {
-                                                Text(if (likedIds.contains(track.id)) "♥" else "♡",
-                                                    color = if (likedIds.contains(track.id)) accent else secondary, fontSize = 19.sp)
-                                            }
-                                        }
-                                        HorizontalDivider(color = divider)
+                                    Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                                        Text(name, color = MainText, fontWeight = FontWeight.SemiBold)
+                                        Text("${playlistContents[name]?.size ?: 0} songs", color = MutedText, fontSize = 12.sp)
                                     }
+                                    Icon(Icons.Filled.ChevronRight, contentDescription = "Open playlist", tint = MutedText)
                                 }
                             }
                         }
                     }
-                    AuroraTab.SETTINGS -> {
-                        Column(Modifier.weight(1f)) {
-                            Spacer(Modifier.height(26.dp))
-                            Text("A U R O R A", color = accent, fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold, letterSpacing = 3.5.sp)
-                            Text("Preferences", color = foreground, fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                            Text("Make your listening space yours.", color = secondary,
-                                fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 24.dp))
-                            PreferenceRow("🌙", "Dark appearance", "Use Aurora's low-light theme", foreground, secondary, panel) {
-                                Switch(checked = dark, onCheckedChange = { dark = it })
+                } else if (visibleTracks.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        EmptyState(
+                            title = when (selectedView) {
+                                LibraryView.FAVORITES -> "Nothing saved yet"
+                                LibraryView.QUEUE -> "Your queue is clear"
+                                LibraryView.PLAYLISTS -> "This playlist is empty"
+                                else -> "No music found"
+                            },
+                            subtitle = when (selectedView) {
+                                LibraryView.FAVORITES -> "Use a track's menu to add it to favourites."
+                                LibraryView.QUEUE -> "Open a song's menu and add it to the queue."
+                                LibraryView.PLAYLISTS -> "Add songs using the track options menu."
+                                else -> "Allow music access or try another search."
+                            },
+                            actionLabel = if (selectedView == LibraryView.ALL) "Rescan library" else null,
+                            onAction = onScan
+                        )
+                    }
+                } else {
+                    Row(Modifier.weight(1f)) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(bottom = 112.dp)
+                        ) {
+                            items(visibleTracks, key = { "${selectedView.name}-${it.id}" }) { track ->
+                                TrackRow(
+                                    track = track,
+                                    isCurrent = currentTrack?.id == track.id,
+                                    isPlaying = isPlaying,
+                                    isLiked = likedIds.contains(track.id),
+                                    showDuration = showDuration,
+                                    onClick = { onPlay(track) },
+                                    onMore = { menuTrack = track }
+                                )
                             }
-                            PreferenceRow("⏱️", "Track duration", "Show song length in your library", foreground, secondary, panel) {
-                                Switch(checked = showDuration, onCheckedChange = { showDuration = it })
-                            }
-                            PreferenceRow("🔤", "Sort by title", if (sortByTitle) "Alphabetical order (A–Z)" else "Sorted by duration", foreground, secondary, panel) {
-                                Switch(checked = sortByTitle, onCheckedChange = { sortByTitle = it })
-                            }
-                            PreferenceRow("🎼", "Music library", tracks.size.toString() + " audio tracks detected", foreground, secondary, panel) {
-                                TextButton(onClick = onScan) { Text("Rescan", color = accent) }
-                            }
-                            Spacer(Modifier.height(18.dp))
-                            Text("ABOUT", color = secondary, fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Text("Aurora Music", color = foreground, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 10.dp))
-                            Text("A native offline music player. Your local music stays on your device.",
-                                color = secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        if (sortByTitle && selectedView != LibraryView.QUEUE) {
+                            AlphabetRail(
+                                onLetter = { letter ->
+                                    val index = visibleTracks.indexOfFirst {
+                                        it.title.trim().firstOrNull()?.uppercaseChar() == letter
+                                    }
+                                    if (index >= 0) {
+                                        kotlinx.coroutines.MainScope().launch { listState.animateScrollToItem(index) }
+                                    }
+                                }
+                            )
                         }
                     }
                 }
 
                 if (currentTrack != null) {
-                    PlayerBar(track = currentTrack, isPlaying = isPlaying,
-                        onToggle = onToggle, onNext = onNext, onPrevious = onPrevious,
-                        panel = panel, foreground = foreground, secondary = secondary)
+                    PlayerBar(
+                        track = currentTrack,
+                        isPlaying = isPlaying,
+                        onToggle = onToggle,
+                        onNext = onNext,
+                        onPrevious = onPrevious
+                    )
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp)
-                        .background(panel, RoundedCornerShape(22.dp)).padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BottomTab("🎧", "Library", selectedTab == AuroraTab.LIBRARY, accent, secondary) {
-                        selectedTab = AuroraTab.LIBRARY
+            }
+
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (currentTrack != null) 94.dp else 22.dp)) {
+                Column(horizontalAlignment = Alignment.End) {
+                    DropdownMenu(
+                        expanded = showQuickMenu,
+                        onDismissRequest = { showQuickMenu = false },
+                        modifier = Modifier.background(RaisedInk)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Favourites", color = MainText) },
+                            leadingIcon = { Icon(Icons.Filled.Favorite, null, tint = NeonGreen) },
+                            onClick = { selectedView = LibraryView.FAVORITES; selectedPlaylist = null; showQuickMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Playlists", color = MainText) },
+                            leadingIcon = { Icon(Icons.Filled.QueueMusic, null, tint = BrightCyan) },
+                            onClick = { selectedView = LibraryView.PLAYLISTS; selectedPlaylist = null; showQuickMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Queue", color = MainText) },
+                            leadingIcon = { Icon(Icons.Filled.PlaylistPlay, null, tint = SignalOrange) },
+                            onClick = { selectedView = LibraryView.QUEUE; selectedPlaylist = null; showQuickMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("New playlist", color = MainText) },
+                            leadingIcon = { Icon(Icons.Filled.Add, null, tint = ElectricBlue) },
+                            onClick = { showCreatePlaylist = true; showQuickMenu = false }
+                        )
                     }
-                    BottomTab("💜", "Liked", selectedTab == AuroraTab.LIKED, accent, secondary) {
-                        selectedTab = AuroraTab.LIKED
-                    }
-                    BottomTab("⚙️", "Settings", selectedTab == AuroraTab.SETTINGS, accent, secondary) {
-                        selectedTab = AuroraTab.SETTINGS
+                    FloatingActionButton(
+                        onClick = { showQuickMenu = true },
+                        containerColor = ElectricBlue,
+                        contentColor = Ink,
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Filled.Tune, contentDescription = "Library options")
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun BottomTab(
-    emoji: String, label: String, selected: Boolean, accent: Color, secondary: Color, onClick: () -> Unit
-) {
-    Column(Modifier.clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(emoji, fontSize = 19.sp)
-        Text(label, color = if (selected) accent else secondary, fontSize = 10.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    menuTrack?.let { track ->
+        var expanded by remember(track.id) { mutableStateOf(true) }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false; menuTrack = null },
+            modifier = Modifier.background(RaisedInk)
+        ) {
+            DropdownMenuItem(
+                text = { Text(if (likedIds.contains(track.id)) "Remove from favourites" else "Add to favourites", color = MainText) },
+                leadingIcon = { Icon(Icons.Filled.Favorite, null, tint = NeonGreen) },
+                onClick = {
+                    if (likedIds.contains(track.id)) likedIds.remove(track.id) else likedIds.add(track.id)
+                    expanded = false
+                    menuTrack = null
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Add to playlist", color = MainText) },
+                leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null, tint = BrightCyan) },
+                onClick = { playlistTrack = track; expanded = false; menuTrack = null }
+            )
+            DropdownMenuItem(
+                text = { Text("Add to queue", color = MainText) },
+                leadingIcon = { Icon(Icons.Filled.QueueMusic, null, tint = SignalOrange) },
+                onClick = { onQueue(track); expanded = false; menuTrack = null }
+            )
+            DropdownMenuItem(
+                text = { Text("Play now", color = MainText) },
+                leadingIcon = { Icon(Icons.Filled.PlayArrow, null, tint = ElectricBlue) },
+                onClick = { onPlay(track); expanded = false; menuTrack = null }
+            )
+        }
+    }
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            containerColor = RaisedInk,
+            title = { Text("Settings", color = MainText, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    SettingSwitch("Show track duration", showDuration, { showDuration = it })
+                    SettingSwitch("Sort songs alphabetically", sortByTitle, { sortByTitle = it })
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onScan() }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Refresh, null, tint = BrightCyan)
+                        Text("Rescan music library", color = MainText, modifier = Modifier.padding(start = 12.dp))
+                    }
+                    Text("SyncMusic · Native offline player", color = MutedText, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettings = false }) {
+                    Text("Done", color = BrightCyan)
+                }
+            }
+        )
+    }
+
+    playlistTrack?.let { track ->
+        AlertDialog(
+            onDismissRequest = { playlistTrack = null; newPlaylistName = "" },
+            containerColor = RaisedInk,
+            title = { Text("Add to playlist", color = MainText) },
+            text = {
+                Column {
+                    if (playlistNames.isNotEmpty()) {
+                        playlistNames.forEach { name ->
+                            TextButton(
+                                onClick = {
+                                    val old = playlistContents[name].orEmpty()
+                                    playlistContents[name] = (old + track.id).distinct()
+                                    playlistTrack = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(name, color = BrightCyan)
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newPlaylistName,
+                        onValueChange = { newPlaylistName = it },
+                        placeholder = { Text("New playlist name") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = BrightCyan,
+                            unfocusedBorderColor = MutedText,
+                            focusedTextColor = MainText,
+                            unfocusedTextColor = MainText
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newPlaylistName.isNotBlank(),
+                    onClick = {
+                        val name = newPlaylistName.trim()
+                        if (name.isNotEmpty()) {
+                            if (!playlistNames.contains(name)) playlistNames.add(name)
+                            playlistContents[name] = (playlistContents[name].orEmpty() + track.id).distinct()
+                        }
+                        playlistTrack = null
+                        newPlaylistName = ""
+                    }
+                ) { Text("Create & add", color = BrightCyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { playlistTrack = null; newPlaylistName = "" }) {
+                    Text("Cancel", color = MutedText)
+                }
+            }
+        )
+    }
+
+    if (showCreatePlaylist) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylist = false; newPlaylistName = "" },
+            containerColor = RaisedInk,
+            title = { Text("Create playlist", color = MainText) },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    placeholder = { Text("Playlist name") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = BrightCyan,
+                        unfocusedBorderColor = MutedText,
+                        focusedTextColor = MainText,
+                        unfocusedTextColor = MainText
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newPlaylistName.isNotBlank(),
+                    onClick = {
+                        val name = newPlaylistName.trim()
+                        if (name.isNotEmpty() && !playlistNames.contains(name)) {
+                            playlistNames.add(name)
+                            playlistContents[name] = emptyList()
+                        }
+                        selectedView = LibraryView.PLAYLISTS
+                        selectedPlaylist = null
+                        showCreatePlaylist = false
+                        newPlaylistName = ""
+                    }
+                ) { Text("Create", color = BrightCyan) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylist = false; newPlaylistName = "" }) {
+                    Text("Cancel", color = MutedText)
+                }
+            }
+        )
     }
 }
 
 @Composable
-private fun PreferenceRow(
-    emoji: String, title: String, subtitle: String,
-    foreground: Color, secondary: Color, panel: Color,
-    trailing: @Composable () -> Unit
+private fun TrackRow(
+    track: Track,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    showDuration: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .background(panel, RoundedCornerShape(17.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(emoji, fontSize = 21.sp)
-        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-            Text(title, color = foreground, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(subtitle, color = secondary, fontSize = 11.sp)
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            if (isCurrent) ElectricBlue else Color(0xFF163247),
+                            if (isCurrent) BrightCyan else Color(0xFF17252D)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (isCurrent && isPlaying) Icons.Filled.Equalizer else Icons.Filled.MusicNote,
+                contentDescription = null,
+                tint = if (isCurrent) Ink else BrightCyan,
+                modifier = Modifier.size(23.dp)
+            )
         }
-        trailing()
+        Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
+            Text(
+                track.title,
+                color = if (isCurrent) BrightCyan else MainText,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                track.artist,
+                color = MutedText,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+        if (isLiked) {
+            Icon(Icons.Filled.Favorite, contentDescription = "Favourite", tint = NeonGreen, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        if (showDuration) {
+            Text(formatDuration(track.duration), color = MutedText, fontSize = 11.sp)
+            Spacer(Modifier.width(2.dp))
+        }
+        IconButton(onClick = onMore, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Track options", tint = MutedText)
+        }
+    }
+}
+
+@Composable
+private fun AlphabetRail(onLetter: (Char) -> Unit) {
+    Column(
+        Modifier.width(20.dp).fillMaxHeight().padding(start = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly
+    ) {
+        ('A'..'Z').forEach { letter ->
+            Text(
+                letter.toString(),
+                color = ElectricBlue,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { onLetter(letter) }
+            )
+        }
+        Text("#", color = SignalOrange, fontSize = 8.sp, modifier = Modifier.clickable { onLetter('#') })
+    }
+}
+
+@Composable
+private fun EmptyState(
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {}
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+    ) {
+        Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(42.dp))
+        Spacer(Modifier.height(14.dp))
+        Text(title, color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        if (actionLabel != null) {
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = onAction) { Text(actionLabel, color = BrightCyan) }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = MainText, modifier = Modifier.weight(1f), fontSize = 13.sp)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
 private fun PlayerBar(
-    track: Track, isPlaying: Boolean, onToggle: () -> Unit,
-    onNext: () -> Unit, onPrevious: () -> Unit,
-    panel: Color, foreground: Color, secondary: Color
+    track: Track,
+    isPlaying: Boolean,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)
-            .background(Brush.horizontalGradient(listOf(Color(0xFF272044), panel)), RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF10283A), RaisedInk)))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(43.dp).background(
-            Brush.linearGradient(listOf(Color(0xFF9B8CFF), Color(0xFF397D91))),
-            RoundedCornerShape(11.dp)
-        ), contentAlignment = Alignment.Center) { Text("🎧", fontSize = 20.sp) }
+        Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Ink)
+        }
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(track.title, color = foreground, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            Text(track.title, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, color = secondary, fontSize = 10.sp,
+            Text(track.artist, color = MutedText, fontSize = 10.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        TextButton(onClick = onPrevious, contentPadding = PaddingValues(4.dp)) { Text("⏮", color = foreground, fontSize = 18.sp) }
-        TextButton(onClick = onToggle, contentPadding = PaddingValues(4.dp)) { Text(if (isPlaying) "⏸" else "▶️", fontSize = 20.sp) }
-        TextButton(onClick = onNext, contentPadding = PaddingValues(4.dp)) { Text("⏭", color = foreground, fontSize = 18.sp) }
+        IconButton(onClick = onPrevious, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = MainText)
+        }
+        IconButton(
+            onClick = onToggle,
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(ElectricBlue)
+        ) {
+            Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play", tint = Ink)
+        }
+        IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = MainText)
+        }
     }
 }
 
