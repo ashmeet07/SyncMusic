@@ -1022,8 +1022,12 @@ private fun FullPlayerScreen(
     val activeLyric = lyrics.lastOrNull { it.timeMs <= position }
     var isSeeking by remember(track.id) { mutableStateOf(false) }
     var seekFraction by remember(track.id) { mutableFloatStateOf(if (track.duration > 0) position.toFloat() / track.duration else 0f) }
-    Column(Modifier.fillMaxSize().background(background)
-        .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 16.dp)) {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(background).windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        val artworkHeight = (maxHeight * 0.38f).coerceIn(130.dp, 300.dp)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = foreground) }
             Text("NOW PLAYING", color = muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
@@ -1031,8 +1035,8 @@ private fun FullPlayerScreen(
             IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, "Open queue", tint = foreground) }
         }
         Spacer(Modifier.height(18.dp))
-        TrackArtwork(track, Modifier.fillMaxWidth().weight(1f), RoundedCornerShape(24.dp))
-        Spacer(Modifier.height(24.dp))
+        TrackArtwork(track, Modifier.fillMaxWidth().height(artworkHeight), RoundedCornerShape(24.dp))
+        Spacer(Modifier.height(18.dp))
         Text(track.title, color = foreground, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(track.artist, color = muted, fontSize = 14.sp, maxLines = 1)
         Spacer(Modifier.height(14.dp))
@@ -1073,6 +1077,7 @@ private fun FullPlayerScreen(
         }
         Text("$queueSize tracks in queue", color = muted, fontSize = 10.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
+        }
     }
 }
 
