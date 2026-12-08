@@ -461,6 +461,10 @@ private fun AuroraApp(
     onSpeedChange: (Float) -> Unit,
     onSleepTimer: (Long) -> Unit,
     playCount: Int,
+    queueTracks: List<Track>, currentPosition: Long, shuffleEnabled: Boolean, repeatMode: Int,
+    lyricLines: List<LyricLine>, plainLyrics: String,
+    onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit, onRemoveQueueItem: (Int) -> Unit,
     selectedMusicFolder: String?,
     onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit,
@@ -474,6 +478,7 @@ private fun AuroraApp(
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
     var showQueue by remember { mutableStateOf(false) }
+    var showFullPlayer by remember { mutableStateOf(false) }
     val bg = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
     val surface = if (dark) Color(0xFF101416) else Color(0xFFF2F5F5)
     val foreground = if (dark) Color.White else Color.Black
@@ -528,7 +533,8 @@ private fun AuroraApp(
                     MiniPlayer(
                         track = currentTrack, playing = isPlaying, foreground = foreground,
                         secondary = secondary, surface = surface, accent = accent,
-                        onToggle = onToggle, onNext = onNext, onOpen = { destination = Destination.HOME }
+                        currentPosition = currentPosition, onToggle = onToggle, onNext = onNext,
+                        onOpen = { showFullPlayer = true }
                     )
                 }
                 NavigationBar(
@@ -544,19 +550,98 @@ private fun AuroraApp(
                 ) {
                     Text("Up next", fontSize = 23.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 22.dp))
-                    Text("${tracks.size} tracks in your local library", color = secondary,
+                    Text("${queueTracks.size} tracks in the playback queue", color = secondary,
                         modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 12.dp))
                     LazyColumn(Modifier.fillMaxHeight(0.7f)) {
-                        items(tracks, key = { it.id }) { track ->
-                            TrackRow(track, currentTrack?.id == track.id, foreground, secondary, divider,
-                                onClick = { onPlay(track) }, trailing = {
-                                    Icon(Icons.Default.DragHandle, null, tint = secondary)
-                                })
+                        items(queueTracks, key = { it.id }) { track ->
+                            val index = queueTracks.indexOf(track)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    TrackRow(track, currentTrack?.id == track.id, foreground, secondary, divider,
+                                        onClick = { onPlay(track) }, trailing = {})
+                                }
+                                IconButton(onClick = { if (index > 0) onMoveQueueItem(index, index - 1) }, enabled = index > 0) {
+                                    Icon(Icons.Default.KeyboardArrowUp, "Move up")
+                                }
+                                IconButton(onClick = { if (index < queueTracks.lastIndex) onMoveQueueItem(index, index + 1) }, enabled = index < queueTracks.lastIndex) {
+                                    Icon(Icons.Default.KeyboardArrowDown, "Move down")
+                                }
+                                IconButton(onClick = { onRemoveQueueItem(index) }) { Icon(Icons.Default.Close, "Remove from queue") }
+                            }
                         }
                     }
                 }
             }
+            if (showFullPlayer && currentTrack != null) {
+                FullPlayerScreen(
+                    track = currentTrack, playing = isPlaying, position = currentPosition,
+                    queueSize = queueTracks.size, lyrics = lyricLines, plainLyrics = plainLyrics,
+                    foreground = foreground, muted = secondary, surface = surface, accent = accent,
+                    shuffleEnabled = shuffleEnabled, repeatMode = repeatMode,
+                    onBack = { showFullPlayer = false }, onToggle = onToggle,
+                    onNext = onNext, onPrevious = onPrevious, onSeek = onSeek,
+                    onShuffle = onShuffle, onRepeat = onRepeat, onQueue = { showQueue = true }
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun FullPlayerScreen(
+    track: Track, playing: Boolean, position: Long, queueSize: Int,
+    lyrics: List<LyricLine>, plainLyrics: String,
+    foreground: Color, muted: Color, surface: Color, accent: Color,
+    shuffleEnabled: Boolean, repeatMode: Int,
+    onBack: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onQueue: () -> Unit
+) {
+    val activeLyric = lyrics.lastOrNull { it.timeMs <= position }
+    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.98f)).padding(horizontal = 24.dp, vertical = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = foreground) }
+            Text("NOW PLAYING", color = muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
+            IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, "Open queue", tint = foreground) }
+        }
+        Spacer(Modifier.height(18.dp))
+        TrackArtwork(track, Modifier.fillMaxWidth().weight(1f), RoundedCornerShape(24.dp))
+        Spacer(Modifier.height(24.dp))
+        Text(track.title, color = foreground, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(track.artist, color = muted, fontSize = 14.sp, maxLines = 1)
+        Spacer(Modifier.height(14.dp))
+        Slider(
+            value = if (track.duration > 0) (position.toFloat() / track.duration).coerceIn(0f, 1f) else 0f,
+            onValueChange = { onSeek((it * track.duration).toLong()) },
+            enabled = track.duration > 0
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatDuration(position), color = muted, fontSize = 11.sp)
+            Text(formatDuration(track.duration), color = muted, fontSize = 11.sp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onShuffle) { Icon(Icons.Default.Shuffle, "Toggle shuffle", tint = if (shuffleEnabled) accent else muted) }
+            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = foreground, modifier = Modifier.size(34.dp)) }
+            FilledIconButton(onClick = onToggle, modifier = Modifier.size(64.dp)) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", modifier = Modifier.size(34.dp))
+            }
+            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next", tint = foreground, modifier = Modifier.size(34.dp)) }
+            IconButton(onClick = onRepeat) {
+                Icon(if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    "Change repeat mode", tint = if (repeatMode == Player.REPEAT_MODE_OFF) muted else accent)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (lyrics.isNotEmpty()) {
+            Text(activeLyric?.text ?: "Lyrics will appear here", color = accent, fontSize = 14.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        } else if (plainLyrics.isNotBlank()) {
+            Text(plainLyrics, color = muted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text("No lyrics loaded • Add an LRC or text file in Settings", color = muted, fontSize = 11.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+        Text("$queueSize tracks in queue", color = muted, fontSize = 10.sp,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
     }
 }
 
@@ -1076,12 +1161,13 @@ private fun TrackRow(
 @Composable
 private fun MiniPlayer(
     track: Track, playing: Boolean, foreground: Color, secondary: Color,
-    surface: Color, accent: Color, onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit
+    surface: Color, accent: Color, currentPosition: Long,
+    onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit
 ) {
     Surface(color = surface, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column {
             LinearProgressIndicator(
-                progress = { 0f }, modifier = Modifier.fillMaxWidth().height(2.dp),
+                progress = { if (track.duration > 0) (currentPosition.toFloat() / track.duration).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = accent, trackColor = surface
             )
             Row(
