@@ -21,7 +21,7 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(audioAttributes, true)
             setHandleAudioBecomingNoisy(true)
-            val sessionId = AudioManager.generateAudioSessionId()
+            val sessionId = getSystemService(AudioManager::class.java).generateAudioSessionId()
             if (sessionId != AudioManager.ERROR) {
                 setAudioSessionId(sessionId)
                 getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
