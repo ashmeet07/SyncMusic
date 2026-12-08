@@ -39,7 +39,7 @@ class PlaybackService : MediaSessionService() {
     private val ticker = object : Runnable {
         override fun run() {
             updateCrossfade()
-            val active = primaryPlayer?.isPlaying == true || crossfadeActive
+            val active = (crossfadeEnabled && primaryPlayer?.isPlaying == true) || crossfadeActive
             handler.postDelayed(this, if (active) 50L else 500L)
         }
     }
