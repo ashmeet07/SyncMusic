@@ -119,8 +119,16 @@ class PlaybackService : MediaSessionService() {
 
     private fun updateCrossfade() {
         val player = primaryPlayer ?: return
-        val enabled = getSharedPreferences("aurora_library", MODE_PRIVATE)
-            .getBoolean("fade_transition", false)
+        val preferences = getSharedPreferences("aurora_library", MODE_PRIVATE)
+        val sleepDeadline = preferences.getLong("sleep_timer_deadline", 0L)
+        if (sleepDeadline > 0L && SystemClock.elapsedRealtime() >= sleepDeadline) {
+            preferences.edit().putLong("sleep_timer_deadline", 0L).apply()
+            player.pause()
+            transitionPlayer?.pause()
+            cancelCrossfade()
+            return
+        }
+        val enabled = preferences.getBoolean("fade_transition", false)
         if (enabled != crossfadeEnabled) {
             crossfadeEnabled = enabled
             if (!enabled && crossfadeActive) cancelCrossfade()
