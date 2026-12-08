@@ -486,7 +486,7 @@ class MainActivity : ComponentActivity() {
                     val fraction = it.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
                     LyricLine((minutes * 60L + seconds) * 1000L + fraction, it.groupValues[4])
                 }
-            }.sortedBy { it.timeMs }
+            }.sortedBy { it.timeMs }.toList()
             lyricLines = parsed
             plainLyrics = if (parsed.isEmpty()) content else ""
             android.widget.Toast.makeText(this@MainActivity, if (parsed.isEmpty()) "Lyrics loaded" else "Synced lyrics loaded", android.widget.Toast.LENGTH_SHORT).show()
