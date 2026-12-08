@@ -400,6 +400,13 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
                     playTrack(track)
                 },
+                onPlayPlaylist = { selected ->
+                    if (selected.isNotEmpty()) {
+                        playCount += 1
+                        getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
+                        playTracks(selected)
+                    }
+                },
                 onToggle = { togglePlayback() },
                 onNext = { playNext() },
                 onPrevious = { playPrevious() },
@@ -529,6 +536,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun mediaItemFor(track: Track): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
+            .setArtworkUri(track.artworkUri).build()
+        return MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build()
+    }
+
     private fun playTrack(track: Track, resetQueue: Boolean = true) {
         if (resetQueue) {
             queueTracks.clear()
@@ -540,14 +554,23 @@ class MainActivity : ComponentActivity() {
         val controller = player
         if (controller == null) { pendingTrack = track; return }
         val sourceQueue = queueTracks.ifEmpty { tracks }
-        val queue = sourceQueue.map { item ->
-            val itemMetadata = MediaMetadata.Builder()
-                .setTitle(item.title).setArtist(item.artist).setAlbumTitle(item.album)
-                .setArtworkUri(item.artworkUri).build()
-            MediaItem.Builder().setUri(item.uri).setMediaMetadata(itemMetadata).build()
-        }
+        val queue = sourceQueue.map(::mediaItemFor)
         val startIndex = sourceQueue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         controller.setMediaItems(queue, startIndex, 0L)
+        controller.prepare()
+        controller.play()
+        isPlaying = true
+    }
+
+    private fun playTracks(selectedTracks: List<Track>) {
+        if (selectedTracks.isEmpty()) return
+        queueTracks.clear()
+        queueTracks.addAll(selectedTracks)
+        currentTrack = selectedTracks.first()
+        fadeTransitionJob?.cancel()
+        player?.volume = 1f
+        val controller = player ?: run { pendingTrack = selectedTracks.first(); return }
+        controller.setMediaItems(selectedTracks.map(::mediaItemFor), 0, 0L)
         controller.prepare()
         controller.play()
         isPlaying = true
@@ -638,6 +661,7 @@ private fun AuroraApp(
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    onPlayPlaylist: (List<Track>) -> Unit,
     playbackSpeed: Float,
     onSpeedChange: (Float) -> Unit,
     onSleepTimer: (Long) -> Unit,
@@ -707,7 +731,7 @@ private fun AuroraApp(
                             tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
                             foreground, secondary, divider, onPlay, onFavorite
                         )
-                        Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay)
+                        Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay, onPlayPlaylist)
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
@@ -1095,11 +1119,13 @@ private fun LibraryScreen(
 
 @Composable
 private fun PlaylistsScreen(
-    tracks: List<Track>, fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit
+    tracks: List<Track>, fg: Color, muted: Color, surface: Color,
+    onPlay: (Track) -> Unit, onPlayPlaylist: (List<Track>) -> Unit
 ) {
     val context = LocalContext.current
     var playlists by remember { mutableStateOf(readPlaylists(context)) }
     var showCreate by remember { mutableStateOf(false) }
+    var editingPlaylist by remember { mutableStateOf<MusicPlaylist?>(null) }
     var playlistName by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
 
@@ -1108,6 +1134,7 @@ private fun PlaylistsScreen(
         Text("Your collections, saved on this device", color = muted, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
         Surface(color = surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable {
+            editingPlaylist = null
             playlistName = ""; selectedIds = emptySet(); showCreate = true
         }) {
             Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1133,13 +1160,26 @@ private fun PlaylistsScreen(
                                     Text(playlist.name, color = fg, fontWeight = FontWeight.SemiBold)
                                     Text("${songs.size} songs", color = muted, fontSize = 11.sp)
                                 }
+                                IconButton(onClick = { editingPlaylist = playlist; playlistName = playlist.name; selectedIds = playlist.trackIds.toSet(); showCreate = true }) {
+                                    Icon(Icons.Default.Edit, "Edit playlist", tint = muted)
+                                }
+                                IconButton(onClick = { onPlayPlaylist(songs) }, enabled = songs.isNotEmpty()) {
+                                    Icon(Icons.Default.PlayArrow, "Play playlist", tint = fg)
+                                }
                                 IconButton(onClick = {
                                     playlists = playlists.filterNot { it.name == playlist.name }
                                     savePlaylists(context, playlists)
                                 }) { Icon(Icons.Default.DeleteOutline, "Delete playlist", tint = muted) }
                             }
                             songs.forEach { track ->
-                                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {})
+                                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {
+                                    IconButton(onClick = {
+                                        playlists = playlists.map { item ->
+                                            if (item.name == playlist.name) item.copy(trackIds = item.trackIds - track.id) else item
+                                        }
+                                        savePlaylists(context, playlists)
+                                    }) { Icon(Icons.Default.RemoveCircleOutline, "Remove from playlist", tint = muted) }
+                                })
                             }
                         }
                     }
@@ -1151,7 +1191,7 @@ private fun PlaylistsScreen(
     if (showCreate) {
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("New playlist") },
+            title = { Text(if (editingPlaylist == null) "New playlist" else "Edit playlist") },
             text = {
                 Column {
                     OutlinedTextField(value = playlistName, onValueChange = { playlistName = it },
@@ -1178,12 +1218,16 @@ private fun PlaylistsScreen(
             confirmButton = {
                 TextButton(onClick = {
                     val name = playlistName.trim()
-                    if (name.isNotEmpty() && playlists.none { it.name.equals(name, true) }) {
-                        playlists = playlists + MusicPlaylist(name, selectedIds.toList())
+                    if (name.isNotEmpty()) {
+                        val existingIndex = playlists.indexOfFirst { it.name.equals(name, true) }
+                        playlists = if (existingIndex >= 0) playlists.toMutableList().also {
+                            it[existingIndex] = MusicPlaylist(name, selectedIds.toList())
+                        } else playlists + MusicPlaylist(name, selectedIds.toList())
                         savePlaylists(context, playlists)
+                        editingPlaylist = null
                         showCreate = false
                     }
-                }, enabled = playlistName.isNotBlank()) { Text("Create") }
+                }, enabled = playlistName.isNotBlank()) { Text(if (editingPlaylist == null) "Create" else "Save") }
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
         )
