@@ -1173,7 +1173,7 @@ private fun SectionTitle(title: String, action: String, fg: Color, muted: Color,
         Text(title, color = fg, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.weight(1f))
         Text(action, color = muted, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold,
-            modifier = if (onAction != null) Modifier.clickable { onAction() }.padding(8.dp) else Modifier)
+            modifier = if (onAction != null) Modifier.clickable { onAction() }.sizeIn(minHeight = 48.dp).padding(8.dp) else Modifier)
     }
 }
 
@@ -1254,13 +1254,22 @@ private fun SearchScreen(
                 it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
             }
         }
-        LazyColumn {
-            items(filtered, key = { it.id }) { track ->
-                TrackRow(track, false, fg, muted, Color.Transparent, { onPlayInList(filtered, track) }, {
-                    IconButton(onClick = { onFavorite(track.id) }) {
-                        Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
-                    }
-                })
+        if (filtered.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.SearchOff, null, tint = muted, modifier = Modifier.size(34.dp))
+                Spacer(Modifier.height(10.dp))
+                Text(if (query.isBlank()) "No music found yet" else "No matching songs", color = fg, fontWeight = FontWeight.SemiBold)
+                Text(if (query.isBlank()) "Scan your device to build your library." else "Try another song, artist or album name.", color = muted, fontSize = 12.sp)
+            }
+        } else {
+            LazyColumn {
+                items(filtered, key = { it.id }) { track ->
+                    TrackRow(track, false, fg, muted, Color.Transparent, { onPlayInList(filtered, track) }, {
+                        IconButton(onClick = { onFavorite(track.id) }) {
+                            Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+                        }
+                    })
+                }
             }
         }
     }
@@ -1337,6 +1346,13 @@ private fun LibraryScreen(
                         }
                     })
                 }
+            }
+        } else if (shown.isEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.LibraryMusic, null, tint = muted, modifier = Modifier.size(34.dp))
+                Spacer(Modifier.height(10.dp))
+                Text(if (filter == "Favorites") "No favorites yet" else "Nothing in this view yet", color = fg, fontWeight = FontWeight.SemiBold)
+                Text(if (filter == "Favorites") "Tap the heart on a song to save it here." else "Scan your device or choose another library filter.", color = muted, fontSize = 12.sp)
             }
         } else {
             LazyColumn {
