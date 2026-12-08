@@ -696,7 +696,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         scanJob?.cancel()
         lyricsJob?.cancel()
-        fadeTransitionJob?.cancel()
         mainHandler.removeCallbacks(progressTask)
         stopAudioVisualizer()
         runCatching { equalizer?.release() }
