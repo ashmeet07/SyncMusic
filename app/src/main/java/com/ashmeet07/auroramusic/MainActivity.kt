@@ -1087,7 +1087,7 @@ private fun PlayerBar(
                     onPrevious = onPrevious,
                     onToggleShuffle = onToggleShuffle,
                     onCycleRepeat = onCycleRepeat,
-                    compact = true,
+                    compact = false,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
