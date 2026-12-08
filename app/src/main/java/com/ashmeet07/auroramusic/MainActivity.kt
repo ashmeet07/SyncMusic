@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.launch
 
 private val ElectricBlue = Color(0xFF009EFF)
 private val BrightCyan = Color(0xFF00EAFF)
@@ -208,6 +209,7 @@ private fun SyncMusicApp(
     val playlistNames = remember { mutableStateListOf<String>() }
     val playlistContents = remember { mutableStateMapOf<String, List<Long>>() }
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val filtered = tracks.filter { track ->
         val matchesQuery = query.isBlank() ||
@@ -217,8 +219,7 @@ private fun SyncMusicApp(
         val matchesView = when (selectedView) {
             LibraryView.ALL -> true
             LibraryView.FAVORITES -> likedIds.contains(track.id)
-            LibraryView.PLAYLISTS -> selectedPlaylist != null &&
-                playlistContents[selectedPlaylist]?.contains(track.id) == true
+            LibraryView.PLAYLISTS -> selectedPlaylist?.let { playlistContents[it]?.contains(track.id) == true } == true
             LibraryView.QUEUE -> queuedTracks.any { it.id == track.id }
         }
         matchesQuery && matchesView
@@ -400,7 +401,7 @@ private fun SyncMusicApp(
                                         it.title.trim().firstOrNull()?.uppercaseChar() == letter
                                     }
                                     if (index >= 0) {
-                                        kotlinx.coroutines.MainScope().launch { listState.animateScrollToItem(index) }
+                                        coroutineScope.launch { listState.animateScrollToItem(index) }
                                     }
                                 }
                             )
@@ -461,37 +462,58 @@ private fun SyncMusicApp(
     }
 
     menuTrack?.let { track ->
-        var expanded by remember(track.id) { mutableStateOf(true) }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false; menuTrack = null },
-            modifier = Modifier.background(RaisedInk)
-        ) {
-            DropdownMenuItem(
-                text = { Text(if (likedIds.contains(track.id)) "Remove from favourites" else "Add to favourites", color = MainText) },
-                leadingIcon = { Icon(Icons.Filled.Favorite, null, tint = NeonGreen) },
-                onClick = {
-                    if (likedIds.contains(track.id)) likedIds.remove(track.id) else likedIds.add(track.id)
-                    expanded = false
-                    menuTrack = null
+        AlertDialog(
+            onDismissRequest = { menuTrack = null },
+            containerColor = RaisedInk,
+            title = {
+                Column {
+                    Text(track.title, color = MainText, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.artist, color = MutedText, fontSize = 12.sp)
                 }
-            )
-            DropdownMenuItem(
-                text = { Text("Add to playlist", color = MainText) },
-                leadingIcon = { Icon(Icons.Filled.PlaylistAdd, null, tint = BrightCyan) },
-                onClick = { playlistTrack = track; expanded = false; menuTrack = null }
-            )
-            DropdownMenuItem(
-                text = { Text("Add to queue", color = MainText) },
-                leadingIcon = { Icon(Icons.Filled.QueueMusic, null, tint = SignalOrange) },
-                onClick = { onQueue(track); expanded = false; menuTrack = null }
-            )
-            DropdownMenuItem(
-                text = { Text("Play now", color = MainText) },
-                leadingIcon = { Icon(Icons.Filled.PlayArrow, null, tint = ElectricBlue) },
-                onClick = { onPlay(track); expanded = false; menuTrack = null }
-            )
-        }
+            },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            if (likedIds.contains(track.id)) likedIds.remove(track.id) else likedIds.add(track.id)
+                            menuTrack = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Favorite, null, tint = NeonGreen)
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (likedIds.contains(track.id)) "Remove from favourites" else "Add to favourites", color = MainText)
+                    }
+                    TextButton(
+                        onClick = { playlistTrack = track; menuTrack = null },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.PlaylistAdd, null, tint = BrightCyan)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Add to playlist", color = MainText)
+                    }
+                    TextButton(
+                        onClick = { onQueue(track); menuTrack = null },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.QueueMusic, null, tint = SignalOrange)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Add to queue", color = MainText)
+                    }
+                    TextButton(
+                        onClick = { onPlay(track); menuTrack = null },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, null, tint = ElectricBlue)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Play now", color = MainText)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { menuTrack = null }) { Text("Close", color = BrightCyan) }
+            }
+        )
     }
 
     if (showSettings) {
