@@ -598,8 +598,7 @@ private fun SyncMusicApp(
                         playbackPositionMs = playbackPositionMs,
                         onSeekTo = onSeekTo,
                         onToggleShuffle = onToggleShuffle,
-                        onCycleRepeat = onCycleRepeat,
-                        modifier = Modifier.width(230.dp)
+                        onCycleRepeat = onCycleRepeat
                     )
                 }
             }
@@ -1007,7 +1006,7 @@ private fun PlayerBar(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wideLayout = maxWidth >= 560.dp
-        val currentPositionMs by playbackPositionMs
+        val currentPositionMs = playbackPositionMs.value
         val safeDuration = track.duration.coerceAtLeast(1L)
         val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
         var sliderProgress by remember(track.id) { mutableFloatStateOf(progress) }
@@ -1050,7 +1049,8 @@ private fun PlayerBar(
                         onNext = onNext,
                         onPrevious = onPrevious,
                         onToggleShuffle = onToggleShuffle,
-                        onCycleRepeat = onCycleRepeat
+                        onCycleRepeat = onCycleRepeat,
+                        modifier = Modifier.width(230.dp)
                     )
                 }
             } else {
