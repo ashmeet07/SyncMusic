@@ -130,7 +130,8 @@ class PlaybackService : MediaSessionService() {
         val canCrossfade = crossfadeEnabled &&
             !player.shuffleModeEnabled &&
             player.repeatMode != Player.REPEAT_MODE_ONE &&
-            nextIndex != C.INDEX_UNSET
+            nextIndex != C.INDEX_UNSET &&
+            nextIndex != player.currentMediaItemIndex
 
         if (pauseAtEndEnabled != canCrossfade) {
             player.setPauseAtEndOfMediaItems(canCrossfade)
@@ -168,7 +169,7 @@ class PlaybackService : MediaSessionService() {
         val player = primaryPlayer ?: return
         if (!crossfadeEnabled || player.shuffleModeEnabled || player.repeatMode == Player.REPEAT_MODE_ONE) return
         val nextIndex = player.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) {
+        if (nextIndex == C.INDEX_UNSET || nextIndex == player.currentMediaItemIndex) {
             clearTransitionPlayer()
             return
         }
