@@ -369,6 +369,7 @@ class MainActivity : ComponentActivity() {
                 pendingTrack = null
                 isPlaying = player?.isPlaying == true
                 currentPosition = player?.currentPosition ?: 0L
+                if (isPlaying) mainHandler.post(progressTask)
                 shuffleEnabled = player?.shuffleModeEnabled == true
                 repeatModeState = player?.repeatMode ?: Player.REPEAT_MODE_OFF
                 syncQueueFromPlayer()
