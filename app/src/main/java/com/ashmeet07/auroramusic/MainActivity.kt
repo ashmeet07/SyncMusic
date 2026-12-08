@@ -802,8 +802,9 @@ private fun AuroraApp(
         background = bg, surface = surface, primary = Color.Black,
         onBackground = foreground, onSurface = foreground
     )) {
-        Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), color = bg) {
-            Column(Modifier.fillMaxSize()) {
+        Surface(Modifier.fillMaxSize(), color = bg) {
+            Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Header(
                         dark = dark, foreground = foreground, secondary = secondary,
@@ -923,6 +924,7 @@ private fun AuroraApp(
                     }
                 )
             }
+            }
         }
     }
 }
@@ -940,7 +942,8 @@ private fun FullPlayerScreen(
     val activeLyric = lyrics.lastOrNull { it.timeMs <= position }
     var isSeeking by remember(track.id) { mutableStateOf(false) }
     var seekFraction by remember(track.id) { mutableFloatStateOf(if (track.duration > 0) position.toFloat() / track.duration else 0f) }
-    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.98f)).padding(horizontal = 24.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.98f))
+        .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = foreground) }
             Text("NOW PLAYING", color = muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
