@@ -445,6 +445,8 @@ class MainActivity : ComponentActivity() {
                 eqMin = eqMin,
                 eqMax = eqMax,
                 onEqBandChange = { band, level -> setEqualizerBand(band, level) },
+                eqEnabled = eqEnabled,
+                onEqEnabledChange = { enabled -> setEqualizerEnabled(enabled) },
                 queueTracks = queueTracks,
                 currentPosition = currentPosition,
                 shuffleEnabled = shuffleEnabled,
@@ -750,6 +752,7 @@ private fun AuroraApp(
     fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
     onEqBandChange: (Int, Int) -> Unit,
+    eqEnabled: Boolean, onEqEnabledChange: (Boolean) -> Unit,
     queueTracks: List<Track>, currentPosition: Long, shuffleEnabled: Boolean, repeatMode: Int,
     lyricLines: List<LyricLine>, plainLyrics: String,
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
@@ -831,7 +834,7 @@ private fun AuroraApp(
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
                             appIconStyle, onAppIconChange, spatialAudioStatus, visualizerBars, onVisualizer, onStopVisualizer,
                             fadeTransitionEnabled, onFadeTransitionChange,
-                            eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange,
+                            eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange, eqEnabled, onEqEnabledChange,
                             if (lyricLines.isNotEmpty()) "Synchronized LRC lyrics loaded" else if (plainLyrics.isNotBlank()) "Text lyrics loaded" else "Choose a local lyrics file",
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
@@ -1461,7 +1464,8 @@ private fun SettingsScreen(
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
-    onEqBandChange: (Int, Int) -> Unit, lyricsStatus: String,
+    onEqBandChange: (Int, Int) -> Unit, eqEnabled: Boolean, onEqEnabledChange: (Boolean) -> Unit,
+    lyricsStatus: String,
     selectedMusicFolder: String?, onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
  ) {
