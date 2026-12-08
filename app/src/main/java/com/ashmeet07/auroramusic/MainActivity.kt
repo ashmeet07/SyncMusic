@@ -294,6 +294,9 @@ class MainActivity : ComponentActivity() {
         }
         runCatching {
             equalizer?.release()
+            equalizer = null
+            eqBandLevels = emptyList()
+            eqBandLabels = emptyList()
             val effect = Equalizer(0, sessionId)
             val range = effect.bandLevelRange
             eqMin = range[0].toInt()
@@ -311,6 +314,9 @@ class MainActivity : ComponentActivity() {
             eqBandLevels.forEachIndexed { band, level -> effect.setBandLevel(band.toShort(), level.toShort()) }
             equalizer = effect
         }.onFailure {
+            equalizer = null
+            eqBandLevels = emptyList()
+            eqBandLabels = emptyList()
             android.widget.Toast.makeText(this, "In-app equalizer is unavailable on this device", android.widget.Toast.LENGTH_LONG).show()
         }
     }
