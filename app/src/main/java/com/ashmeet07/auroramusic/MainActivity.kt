@@ -966,6 +966,8 @@ private fun PlayerBar(
     onPrevious: () -> Unit,
     shuffleEnabled: Boolean,
     repeatMode: Int,
+    playbackPositionMs: Long,
+    onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit
 ) {
@@ -1014,6 +1016,7 @@ private fun PlayerBar(
                 tint = if (repeatMode == C.REPEAT_MODE_OFF) MutedText else BrightCyan,
                 modifier = Modifier.size(18.dp)
             )
+        }
         }
         Slider(
             value = progress,
