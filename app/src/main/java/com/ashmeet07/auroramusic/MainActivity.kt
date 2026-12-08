@@ -666,7 +666,7 @@ class MainActivity : ComponentActivity() {
             queueTracks.clear()
             queueTracks.addAll(restored)
             val currentUri = controller.currentMediaItem?.localConfiguration?.uri
-            currentTrack = tracksByUri[currentUri] ?: currentTrack
+            currentTrack = currentUri?.let(tracksByUri::get) ?: currentTrack
             currentPosition = controller.currentPosition.coerceAtLeast(0L)
             loadLyricsForTrack(currentTrack)
         }
