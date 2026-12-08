@@ -1,6 +1,8 @@
 package com.ashmeet07.auroramusic
 
 import android.media.AudioManager
+import android.media.audiofx.Equalizer
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -23,6 +25,8 @@ class PlaybackService : MediaSessionService() {
     private var transitionPlayer: ExoPlayer? = null
     private var audioAttributes: AudioAttributes? = null
     private var audioSessionId: Int = 0
+    private var audioEqualizer: Equalizer? = null
+    private var lastEqualizerLevels: String? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private var crossfadeEnabled = false
@@ -35,6 +39,13 @@ class PlaybackService : MediaSessionService() {
     private var crossfadeActive = false
     private var handoffActive = false
     private var handoffRunnable: Runnable? = null
+
+    private val preferences by lazy { getSharedPreferences("aurora_library", MODE_PRIVATE) }
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "eq_enabled" || key == "eq_levels") {
+            handler.post { applyEqualizerPreferences() }
+        }
+    }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -64,8 +75,9 @@ class PlaybackService : MediaSessionService() {
             if (audioSessionId != AudioManager.ERROR) setAudioSessionId(audioSessionId)
         }
         primaryPlayer = player
-        crossfadeEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE)
-            .getBoolean("fade_transition", false)
+        preferences.registerOnSharedPreferenceChangeListener(preferenceListener)
+        crossfadeEnabled = preferences.getBoolean("fade_transition", false)
+        initializeEqualizer()
         mediaSession = MediaSession.Builder(this, player).build()
 
         player.addListener(object : Player.Listener {
@@ -115,6 +127,60 @@ class PlaybackService : MediaSessionService() {
         })
 
         handler.post(ticker)
+    }
+
+    private fun initializeEqualizer() {
+        if (audioSessionId == AudioManager.ERROR) return
+        runCatching {
+            val effect = Equalizer(0, audioSessionId)
+            audioEqualizer = effect
+            val count = effect.numberOfBands.toInt()
+            val range = effect.bandLevelRange
+            val labels = (0 until count).map { band ->
+                val hz = effect.getCenterFreq(band.toShort()) / 1000
+                if (hz >= 1000) "${hz / 1000f} kHz" else "${hz} Hz"
+            }
+            val defaults = (0 until count).map { band -> effect.getBandLevel(band.toShort()).toInt() }
+            val stored = preferences.getString("eq_levels", null)
+                ?.split(",")?.mapNotNull { it.toIntOrNull() }
+            val levels = (0 until count).map { band -> stored?.getOrNull(band) ?: defaults[band] }
+            val levelsString = levels.joinToString(",")
+            lastEqualizerLevels = levelsString
+            preferences.edit()
+                .putInt("eq_band_count", count)
+                .putInt("eq_min", range[0].toInt())
+                .putInt("eq_max", range[1].toInt())
+                .putString("eq_band_labels", labels.joinToString("|"))
+                .putString("eq_levels", levelsString)
+                .apply()
+            effect.enabled = preferences.getBoolean("eq_enabled", false)
+            applyEqualizerLevels(levels)
+        }.onFailure {
+            audioEqualizer = null
+            preferences.edit().putInt("eq_band_count", 0).apply()
+        }
+    }
+
+    private fun applyEqualizerPreferences() {
+        val effect = audioEqualizer ?: return
+        runCatching {
+            effect.enabled = preferences.getBoolean("eq_enabled", false)
+            val raw = preferences.getString("eq_levels", "") ?: ""
+            if (raw != lastEqualizerLevels) {
+                val levels = raw.split(",").mapNotNull { it.toIntOrNull() }
+                applyEqualizerLevels(levels)
+                lastEqualizerLevels = raw
+            }
+        }
+    }
+
+    private fun applyEqualizerLevels(levels: List<Int>) {
+        val effect = audioEqualizer ?: return
+        val count = effect.numberOfBands.toInt()
+        val range = effect.bandLevelRange
+        levels.take(count).forEachIndexed { index, level ->
+            effect.setBandLevel(index.toShort(), level.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+        }
     }
 
     private fun updateCrossfade() {
@@ -330,7 +396,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
+        preferences.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         cancelCrossfade()
+        audioEqualizer?.release()
+        audioEqualizer = null
         transitionPlayer?.release()
         transitionPlayer = null
         mediaSession?.release()
