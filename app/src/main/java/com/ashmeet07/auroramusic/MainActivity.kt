@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                playbackPositionMs.longValue = 0L
                 val playingUri = mediaItem?.localConfiguration?.uri
                 tracks.firstOrNull { it.uri == playingUri }?.let { currentTrack = it }
             }
@@ -140,7 +141,7 @@ class MainActivity : ComponentActivity() {
                 shuffleEnabled = shuffleEnabled,
                 repeatMode = repeatMode,
                 playbackPositionMs = playbackPositionMs,
-                onSeekTo = { player.seekTo(it) },
+                onSeekTo = { player.seekTo(it); playbackPositionMs.longValue = it },
                 onToggleShuffle = {
                     shuffleEnabled = !shuffleEnabled
                     player.shuffleModeEnabled = shuffleEnabled
@@ -1029,6 +1030,17 @@ private fun PlayerBar(
             if (wideLayout) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TrackNowPlayingInfo(track, Modifier.weight(1f))
+                    IconButton(
+                        onClick = onToggle,
+                        modifier = Modifier.size(46.dp).clip(CircleShape).background(ElectricBlue)
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(25.dp)
+                        )
+                    }
                     PlaybackControls(
                         shuffleEnabled = shuffleEnabled,
                         repeatMode = repeatMode,
