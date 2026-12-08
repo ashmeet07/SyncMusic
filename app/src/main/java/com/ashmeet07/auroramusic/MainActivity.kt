@@ -1,6 +1,7 @@
 package com.ashmeet07.auroramusic
 
 import android.Manifest
+import android.content.Context
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.database.Cursor
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
@@ -205,9 +207,26 @@ private fun SyncMusicApp(
     var playlistTrack by remember { mutableStateOf<Track?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
-    val likedIds = remember { mutableStateListOf<Long>() }
-    val playlistNames = remember { mutableStateListOf<String>() }
-    val playlistContents = remember { mutableStateMapOf<String, List<Long>>() }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
+    val likedIds = remember(preferences) {
+        mutableStateListOf<Long>().apply {
+            addAll(preferences.getStringSet("favorites", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() })
+        }
+    }
+    val playlistNames = remember(preferences) {
+        mutableStateListOf<String>().apply {
+            addAll(preferences.getStringSet("playlist_names", emptySet()).orEmpty().sorted())
+        }
+    }
+    val playlistContents = remember(preferences) {
+        mutableStateMapOf<String, List<Long>>().apply {
+            playlistNames.forEach { name ->
+                this[name] = preferences.getStringSet("playlist_$name", emptySet()).orEmpty()
+                    .mapNotNull { it.toLongOrNull() }
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -476,6 +495,7 @@ private fun SyncMusicApp(
                     TextButton(
                         onClick = {
                             if (likedIds.contains(track.id)) likedIds.remove(track.id) else likedIds.add(track.id)
+                            preferences.edit().putStringSet("favorites", likedIds.map { it.toString() }.toSet()).apply()
                             menuTrack = null
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -483,6 +503,16 @@ private fun SyncMusicApp(
                         Icon(Icons.Filled.Favorite, null, tint = NeonGreen)
                         Spacer(Modifier.width(12.dp))
                         Text(if (likedIds.contains(track.id)) "Remove from favourites" else "Add to favourites", color = MainText)
+                    }
+                    if (selectedView == LibraryView.QUEUE) {
+                        TextButton(
+                            onClick = { onRemoveFromQueue(track); menuTrack = null },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.RemoveCircleOutline, null, tint = SignalOrange)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Remove from queue", color = MainText)
+                        }
                     }
                     TextButton(
                         onClick = { playlistTrack = track; menuTrack = null },
@@ -555,7 +585,9 @@ private fun SyncMusicApp(
                             TextButton(
                                 onClick = {
                                     val old = playlistContents[name].orEmpty()
-                                    playlistContents[name] = (old + track.id).distinct()
+                                    val updated = (old + track.id).distinct()
+                                    playlistContents[name] = updated
+                                    preferences.edit().putStringSet("playlist_$name", updated.map { it.toString() }.toSet()).apply()
                                     playlistTrack = null
                                 },
                                 modifier = Modifier.fillMaxWidth()
@@ -585,7 +617,10 @@ private fun SyncMusicApp(
                         val name = newPlaylistName.trim()
                         if (name.isNotEmpty()) {
                             if (!playlistNames.contains(name)) playlistNames.add(name)
-                            playlistContents[name] = (playlistContents[name].orEmpty() + track.id).distinct()
+                            preferences.edit().putStringSet("playlist_names", playlistNames.toSet()).apply()
+                            val updated = (playlistContents[name].orEmpty() + track.id).distinct()
+                            playlistContents[name] = updated
+                            preferences.edit().putStringSet("playlist_$name", updated.map { it.toString() }.toSet()).apply()
                         }
                         playlistTrack = null
                         newPlaylistName = ""
@@ -626,7 +661,9 @@ private fun SyncMusicApp(
                         val name = newPlaylistName.trim()
                         if (name.isNotEmpty() && !playlistNames.contains(name)) {
                             playlistNames.add(name)
+                            preferences.edit().putStringSet("playlist_names", playlistNames.toSet()).apply()
                             playlistContents[name] = emptyList()
+                            preferences.edit().putStringSet("playlist_$name", emptySet()).apply()
                         }
                         selectedView = LibraryView.PLAYLISTS
                         selectedPlaylist = null
