@@ -42,6 +42,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.launch
 
@@ -89,6 +90,16 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         player = ExoPlayer.Builder(this).build()
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+                isPlaying = isPlayingNow
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val playingUri = mediaItem?.localConfiguration?.uri
+                tracks.firstOrNull { it.uri == playingUri }?.let { currentTrack = it }
+            }
+        })
         permissionGranted = hasAudioPermission()
         setContent {
             SyncMusicApp(
@@ -282,8 +293,9 @@ private fun SyncMusicApp(
             val compactHeight = maxHeight < 700.dp
             Column(
                 Modifier
-                    .fillMaxSize()
                     .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
                     .align(Alignment.TopCenter)
                     .imePadding()
                     .padding(
