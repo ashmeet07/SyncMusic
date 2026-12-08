@@ -28,7 +28,7 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 - Local LRC lyrics are synchronized against playback position; plain text lyric files are displayed without timing.
 
 ### Settings and data
-- Persistent playback speed, theme, launcher icon, track fade and equalizer bands.
+- Persistent playback speed, theme, launcher icon, crossfade and equalizer bands.
 - Listening play-action counter.
 - JSON backup and restore for favorites, playlists, local metadata overrides and supported preferences.
 
