@@ -556,6 +556,7 @@ class MainActivity : ComponentActivity() {
                     album = override.optString("album", track.album)
                 )
             }
+            mediaItemCache.clear()
             tracks.clear()
             tracks.addAll(mergedTracks)
             syncQueueFromPlayer()
