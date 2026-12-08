@@ -398,7 +398,7 @@ class MainActivity : ComponentActivity() {
                 contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
             }
             val parsed = content.lineSequence().mapNotNull { line ->
-                val match = Regex("\\\\[(\\\\d{1,2}):(\\\\d{2})(?:\\\\.(\\\\d{1,3}))?]\\\\s*(.*)").matchEntire(line.trim())
+                val match = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]\\s*(.*)").matchEntire(line.trim())
                 match?.let {
                     val minutes = it.groupValues[1].toLongOrNull() ?: 0L
                     val seconds = it.groupValues[2].toLongOrNull() ?: 0L
@@ -419,18 +419,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playNext() {
-        val index = tracks.indexOf(currentTrack)
-        if (tracks.isNotEmpty()) playTrack(tracks[(index + 1).mod(tracks.size)])
+        player?.seekToNextMediaItem()
     }
 
     private fun playPrevious() {
-        val controller = player
-        if (controller != null && controller.currentPosition > 3_000L) {
-            controller.seekTo(0L)
-            return
-        }
-        val index = tracks.indexOf(currentTrack)
-        if (tracks.isNotEmpty()) playTrack(tracks[(index - 1).mod(tracks.size)])
+        val controller = player ?: return
+        if (controller.currentPosition > 3_000L) controller.seekTo(0L)
+        else controller.seekToPreviousMediaItem()
     }
 
     override fun onDestroy() {
