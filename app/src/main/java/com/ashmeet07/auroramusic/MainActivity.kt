@@ -410,13 +410,6 @@ class MainActivity : ComponentActivity() {
                 onToggle = { togglePlayback() },
                 onNext = { playNext() },
                 onPrevious = { playPrevious() },
-                onPlayPlaylist = { selected ->
-                    if (selected.isNotEmpty()) {
-                        playCount += 1
-                        getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
-                        playTracks(selected)
-                    }
-                },
                 onSeek = { position -> player?.seekTo(position); currentPosition = position },
                 onShuffle = { player?.shuffleModeEnabled = !(player?.shuffleModeEnabled ?: false) },
                 onRepeat = { player?.repeatMode = when (player?.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
