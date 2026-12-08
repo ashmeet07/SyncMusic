@@ -492,7 +492,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onEqualizer = { openSystemEqualizer() },
                 onLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream")) },
-                onBackup = { backupPicker.launch("aurora-backup.json") },
+                onBackup = { backupPicker.launch("SyncMusic-backup.json") },
                 onRestore = { restorePicker.launch(arrayOf("application/json", "text/*")) },
                 onSleepTimer = { minutes ->
                     val deadline = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
@@ -1661,7 +1661,7 @@ private fun SettingsScreen(
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
             Text("Settings", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Make SyncMusic yours", color = muted, fontSize = 12.sp)
+            Text("Personalise your listening experience", color = muted, fontSize = 12.sp)
             Spacer(Modifier.height(18.dp))
             SettingsGroup("APPEARANCE", surface, fg, muted) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1919,7 +1919,7 @@ private fun NavigationBar(
     selected: Destination, dark: Boolean, surface: Color, accent: Color, onSelect: (Destination) -> Unit
 ) {
     val items = listOf(
-        Destination.HOME to Icons.Default.Home,
+        Destination.HOME to Icons.Default.PlayCircle,
         Destination.SEARCH to Icons.Default.Search,
         Destination.LIBRARY to Icons.Default.LibraryMusic,
         Destination.PLAYLISTS to Icons.Default.QueueMusic,
