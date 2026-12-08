@@ -116,10 +116,10 @@ class MainActivity : ComponentActivity() {
     private var player: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingTrack: Track? = null
-    private val tracks = mutableStateListOf<Track>()
+    private var tracks by mutableStateOf<List<Track>>(emptyList())
     private val queueTracks = mutableStateListOf<Track>()
     private val mediaItemCache = mutableMapOf<Long, MediaItem>()
-    private val favoriteIds = mutableStateListOf<Long>()
+    private var favoriteIds by mutableStateOf<Set<Long>>(emptySet())
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
     private var fadeTransitionEnabled by mutableStateOf(false)
@@ -222,8 +222,7 @@ class MainActivity : ComponentActivity() {
                 playCount = backup.optInt("playCount", 0).coerceAtLeast(0)
                 appIconStyle = if (backup.optString("appIconStyle", "dark") == "teal") "teal" else "dark"
                 fadeTransitionEnabled = backup.optBoolean("fadeTransition", false)
-                favoriteIds.clear()
-                favoriteIds.addAll(restoredFavorites)
+                favoriteIds = restoredFavorites
                 prefs.edit()
                     .putStringSet("favorites", restoredFavorites.map { id -> id.toString() }.toSet())
                     .putString("playlists", restoredPlaylists)
@@ -431,14 +430,15 @@ class MainActivity : ComponentActivity() {
         eqEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE).getBoolean("eq_enabled", false)
         selectedMusicFolder = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("music_folder", null)
         getSharedPreferences("aurora_library", MODE_PRIVATE).getString("lyrics_uri", null)?.let { saved -> runCatching { loadLyrics(Uri.parse(saved)) } }
-        favoriteIds.addAll(getSharedPreferences("aurora_library", MODE_PRIVATE).getStringSet("favorites", emptySet())?.mapNotNull { it.toLongOrNull() } ?: emptyList())
+        favoriteIds = getSharedPreferences("aurora_library", MODE_PRIVATE).getStringSet("favorites", emptySet())
+            ?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         permissionGranted = hasAudioPermission()
         setContent {
             AuroraApp(
                 tracks = tracks,
                 favorites = favoriteIds,
                 onFavorite = { id ->
-                    if (id in favoriteIds) favoriteIds.remove(id) else favoriteIds.add(id)
+                    favoriteIds = if (id in favoriteIds) favoriteIds - id else favoriteIds + id
                     getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
                         .putStringSet("favorites", favoriteIds.map { it.toString() }.toSet()).apply()
                 },
@@ -617,8 +617,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             mediaItemCache.clear()
-            tracks.clear()
-            tracks.addAll(mergedTracks)
+            tracks = mergedTracks
             syncQueueFromPlayer()
         }
     }
@@ -638,7 +637,9 @@ class MainActivity : ComponentActivity() {
         ) ?: return
         val updatedMediaItem = buildMediaItem(updatedTrack)
         mediaItemCache[trackId] = updatedMediaItem
-        tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { tracks[it] = updatedTrack }
+        tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { index ->
+            tracks = tracks.toMutableList().also { it[index] = updatedTrack }
+        }
         queueTracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { queueTracks[it] = updatedTrack }
         if (currentTrack?.id == trackId) currentTrack = updatedTrack
         runCatching {
@@ -799,7 +800,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AuroraApp(
     tracks: List<Track>,
-    favorites: List<Long>,
+    favorites: Set<Long>,
     onFavorite: (Long) -> Unit,
     currentTrack: Track?,
     isPlaying: Boolean,
@@ -882,7 +883,7 @@ private fun AuroraApp(
                     )
                     when (destination) {
                         Destination.HOME -> HomeScreen(
-                            tracks, currentTrack, isPlaying, favorites.toSet(), foreground, secondary,
+                            tracks, currentTrack, isPlaying, favorites, foreground, secondary,
                             surface, divider, accent, onPlay,
                             onFavorite = onFavorite,
                             onShowQueue = { showQueue = true }, onScan = onScan,
@@ -893,10 +894,10 @@ private fun AuroraApp(
                         )
                         Destination.SEARCH -> SearchScreen(
                             tracks, query, { query = it }, foreground, secondary, surface,
-                            onPlay, onPlayInList, favorites.toSet(), onFavorite
+                            onPlay, onPlayInList, favorites, onFavorite
                         )
                         Destination.LIBRARY -> LibraryScreen(
-                            tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
+                            tracks, favorites, selectedFilter, { selectedFilter = it },
                             foreground, secondary, divider, onPlay, onFavorite, onPlayPlaylist, onPlayInList
                         )
                         Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlayPlaylist, onPlayInList)
@@ -1257,7 +1258,7 @@ private fun SearchScreen(
     onPlayInList: (List<Track>, Track) -> Unit,
     favorites: Set<Long>, onFavorite: (Long) -> Unit
 ) {
-    val trackSnapshot = tracks.toList()
+    val trackSnapshot = tracks
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Search", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Find a song in your offline library", color = muted, fontSize = 12.sp)
@@ -1303,7 +1304,7 @@ private fun LibraryScreen(
     onFavorite: (Long) -> Unit, onPlayGroup: (List<Track>) -> Unit,
     onPlayInList: (List<Track>, Track) -> Unit
 ) {
-    val trackSnapshot = tracks.toList()
+    val trackSnapshot = tracks
     val artistCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.artist }.eachCount() }
     val folderCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.folder }.eachCount() }
     val albumGroups = remember(trackSnapshot) { trackSnapshot.groupBy { "${it.album.lowercase()}|${it.artist.lowercase()}" } }
@@ -1436,7 +1437,7 @@ private fun PlaylistsScreen(
     var playlistName by remember { mutableStateOf("") }
     var playlistError by remember { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
-    val trackMap = remember(tracks.toList()) { tracks.associateBy { it.id } }
+    val trackMap = remember(tracks) { tracks.associateBy { it.id } }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Playlists", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
