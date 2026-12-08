@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +63,7 @@ private val AuroraBlue = Color(0xFF5798F7)
 private val AuroraViolet = Color(0xFF9B7BFA)
 
 data class MusicPlaylist(val name: String, val trackIds: List<Long>)
+data class LyricLine(val timeMs: Long, val text: String)
 
 data class Track(
     val id: Long,
@@ -83,9 +85,15 @@ class MainActivity : ComponentActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingTrack: Track? = null
     private val tracks = mutableStateListOf<Track>()
+    private val queueTracks = mutableStateListOf<Track>()
     private val favoriteIds = mutableStateListOf<Long>()
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
+    private var currentPosition by mutableStateOf(0L)
+    private var shuffleEnabled by mutableStateOf(false)
+    private var repeatModeState by mutableIntStateOf(Player.REPEAT_MODE_OFF)
+    private var lyricLines by mutableStateOf<List<LyricLine>>(emptyList())
+    private var plainLyrics by mutableStateOf("")
     private var permissionGranted by mutableStateOf(false)
     private var playbackSpeed by mutableStateOf(1f)
     private var playCount by mutableStateOf(0)
@@ -93,6 +101,14 @@ class MainActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var sleepTask: Runnable? = null
     private var scanJob: Job? = null
+    private var lyricsJob: Job? = null
+    private val progressTask = object : Runnable {
+        override fun run() {
+            val controller = player ?: return
+            currentPosition = controller.currentPosition.coerceAtLeast(0L)
+            if (controller.isPlaying) mainHandler.postDelayed(this, 400L)
+        }
+    }
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let {
@@ -106,7 +122,7 @@ class MainActivity : ComponentActivity() {
         uri?.let {
             try { contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
             getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("lyrics_uri", it.toString()).apply()
-            android.widget.Toast.makeText(this, "Lyrics file linked to this device", android.widget.Toast.LENGTH_SHORT).show()
+            loadLyrics(it)
         }
     }
     private val backupPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -178,10 +194,19 @@ class MainActivity : ComponentActivity() {
                 player?.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         isPlaying = playing
+                        mainHandler.removeCallbacks(progressTask)
+                        if (playing) mainHandler.post(progressTask)
+                    }
+                    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                        shuffleEnabled = shuffleModeEnabled
+                    }
+                    override fun onRepeatModeChanged(repeatMode: Int) {
+                        repeatModeState = repeatMode
                     }
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         val uri = mediaItem?.localConfiguration?.uri ?: return
-                        currentTrack = tracks.firstOrNull { it.uri == uri }
+                        currentTrack = queueTracks.firstOrNull { it.uri == uri } ?: tracks.firstOrNull { it.uri == uri }
+                        currentPosition = 0L
                     }
                 })
                 pendingTrack?.let { playTrack(it) }
@@ -191,6 +216,7 @@ class MainActivity : ComponentActivity() {
         playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
         playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
         selectedMusicFolder = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("music_folder", null)
+        getSharedPreferences("aurora_library", MODE_PRIVATE).getString("lyrics_uri", null)?.let { saved -> runCatching { loadLyrics(Uri.parse(saved)) } }
         favoriteIds.addAll(getSharedPreferences("aurora_library", MODE_PRIVATE).getStringSet("favorites", emptySet())?.mapNotNull { it.toLongOrNull() } ?: emptyList())
         permissionGranted = hasAudioPermission()
         setContent {
@@ -213,6 +239,11 @@ class MainActivity : ComponentActivity() {
                 onToggle = { togglePlayback() },
                 onNext = { playNext() },
                 onPrevious = { playPrevious() },
+                onSeek = { position -> player?.seekTo(position); currentPosition = position },
+                onShuffle = { player?.shuffleModeEnabled = !(player?.shuffleModeEnabled ?: false) },
+                onRepeat = { player?.repeatMode = when (player?.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } },
+                onMoveQueueItem = { from, to -> moveQueueItem(from, to) },
+                onRemoveQueueItem = { index -> removeQueueItem(index) },
                 playbackSpeed = playbackSpeed,
                 onSpeedChange = { speed ->
                     playbackSpeed = speed
@@ -220,6 +251,12 @@ class MainActivity : ComponentActivity() {
                     player?.setPlaybackSpeed(speed)
                 },
                 playCount = playCount,
+                queueTracks = queueTracks,
+                currentPosition = currentPosition,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatModeState,
+                lyricLines = lyricLines,
+                plainLyrics = plainLyrics,
                 selectedMusicFolder = selectedMusicFolder,
                 onChooseFolder = { folderPicker.launch(null) },
                 onEqualizer = { openSystemEqualizer() },
@@ -312,21 +349,67 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun playTrack(track: Track) {
+    private fun playTrack(track: Track, resetQueue: Boolean = true) {
+        if (resetQueue) {
+            queueTracks.clear()
+            queueTracks.addAll(tracks)
+        }
         currentTrack = track
         val controller = player
         if (controller == null) { pendingTrack = track; return }
-        val queue = tracks.map { item ->
+        val sourceQueue = queueTracks.ifEmpty { tracks }
+        val queue = sourceQueue.map { item ->
             val itemMetadata = MediaMetadata.Builder()
                 .setTitle(item.title).setArtist(item.artist).setAlbumTitle(item.album)
                 .setArtworkUri(item.artworkUri).build()
             MediaItem.Builder().setUri(item.uri).setMediaMetadata(itemMetadata).build()
         }
-        val startIndex = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        val startIndex = sourceQueue.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         controller.setMediaItems(queue, startIndex, 0L)
         controller.prepare()
         controller.play()
         isPlaying = true
+    }
+
+    private fun moveQueueItem(from: Int, to: Int) {
+        if (from !in queueTracks.indices || to !in queueTracks.indices || from == to) return
+        player?.moveMediaItem(from, to)
+        val item = queueTracks.removeAt(from)
+        queueTracks.add(to, item)
+    }
+
+    private fun removeQueueItem(index: Int) {
+        if (index !in queueTracks.indices) return
+        player?.removeMediaItem(index)
+        queueTracks.removeAt(index)
+        if (queueTracks.isEmpty()) {
+            player?.pause()
+            player?.clearMediaItems()
+            currentTrack = null
+            isPlaying = false
+            currentPosition = 0L
+        }
+    }
+
+    private fun loadLyrics(uri: Uri) {
+        lyricsJob?.cancel()
+        lyricsJob = lifecycleScope.launch {
+            val content = withContext(Dispatchers.IO) {
+                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            }
+            val parsed = content.lineSequence().mapNotNull { line ->
+                val match = Regex("\\\\[(\\\\d{1,2}):(\\\\d{2})(?:\\\\.(\\\\d{1,3}))?]\\\\s*(.*)").matchEntire(line.trim())
+                match?.let {
+                    val minutes = it.groupValues[1].toLongOrNull() ?: 0L
+                    val seconds = it.groupValues[2].toLongOrNull() ?: 0L
+                    val fraction = it.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+                    LyricLine((minutes * 60L + seconds) * 1000L + fraction, it.groupValues[4])
+                }
+            }.sortedBy { it.timeMs }
+            lyricLines = parsed
+            plainLyrics = if (parsed.isEmpty()) content else ""
+            android.widget.Toast.makeText(this@MainActivity, if (parsed.isEmpty()) "Lyrics loaded" else "Synced lyrics loaded", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun togglePlayback() {
@@ -352,6 +435,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         scanJob?.cancel()
+        lyricsJob?.cancel()
+        mainHandler.removeCallbacks(progressTask)
         sleepTask?.let { mainHandler.removeCallbacks(it) }
         controllerFuture?.let { MediaController.releaseFuture(it) }
         player = null
