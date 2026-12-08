@@ -101,7 +101,6 @@ class MainActivity : ComponentActivity() {
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
     private var fadeTransitionEnabled by mutableStateOf(false)
-    private var fadeTransitionJob: Job? = null
     private var currentPosition by mutableStateOf(0L)
     private var shuffleEnabled by mutableStateOf(false)
     private var repeatModeState by mutableIntStateOf(Player.REPEAT_MODE_OFF)
@@ -128,11 +127,6 @@ class MainActivity : ComponentActivity() {
         override fun run() {
             val controller = player ?: return
             currentPosition = controller.currentPosition.coerceAtLeast(0L)
-            if (fadeTransitionEnabled && controller.isPlaying && controller.duration > 0L &&
-                controller.repeatMode != Player.REPEAT_MODE_ONE && controller.nextMediaItemIndex != C.INDEX_UNSET &&
-                controller.duration - currentPosition <= 2_000L && fadeTransitionJob?.isActive != true) {
-                startTrackFadeOut()
-            }
             if (controller.isPlaying) mainHandler.postDelayed(this, 400L)
         }
     }
@@ -213,31 +207,6 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "This backup file could not be restored", android.widget.Toast.LENGTH_LONG).show()
             }
-        }
-    }
-
-    private fun startTrackFadeOut() {
-        val controller = player ?: return
-        fadeTransitionJob?.cancel()
-        fadeTransitionJob = lifecycleScope.launch {
-            val initial = controller.volume
-            repeat(12) { step ->
-                controller.volume = initial * (1f - (step + 1) / 12f)
-                delay(160L)
-            }
-        }
-    }
-
-    private fun startTrackFadeIn() {
-        val controller = player ?: return
-        fadeTransitionJob?.cancel()
-        controller.volume = 0f
-        fadeTransitionJob = lifecycleScope.launch {
-            repeat(12) { step ->
-                controller.volume = (step + 1) / 12f
-                delay(85L)
-            }
-            controller.volume = 1f
         }
     }
 
@@ -384,10 +353,6 @@ class MainActivity : ComponentActivity() {
                         if (playing) mainHandler.post(progressTask) else {
                             currentPosition = player?.currentPosition ?: currentPosition
                             stopAudioVisualizer()
-                            if (fadeTransitionJob?.isActive == true) {
-                                fadeTransitionJob?.cancel()
-                                player?.volume = 1f
-                            }
                         }
                     }
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -400,7 +365,6 @@ class MainActivity : ComponentActivity() {
                         val uri = mediaItem?.localConfiguration?.uri ?: return
                         currentTrack = queueTracks.firstOrNull { it.uri == uri } ?: tracks.firstOrNull { it.uri == uri }
                         currentPosition = 0L
-                        if (fadeTransitionEnabled) startTrackFadeIn()
                     }
                 })
                 pendingTrack?.let { playTrack(it, resetQueue = false) }
@@ -477,7 +441,6 @@ class MainActivity : ComponentActivity() {
                 onFadeTransitionChange = { enabled ->
                     fadeTransitionEnabled = enabled
                     getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putBoolean("fade_transition", enabled).apply()
-                    if (!enabled) { fadeTransitionJob?.cancel(); player?.volume = 1f }
                 },
                 eqBandLevels = eqBandLevels,
                 eqBandLabels = eqBandLabels,
@@ -649,8 +612,6 @@ class MainActivity : ComponentActivity() {
             queueTracks.addAll(tracks)
         }
         currentTrack = track
-        fadeTransitionJob?.cancel()
-        player?.volume = 1f
         val controller = player
         if (controller == null) { pendingTrack = track; return }
         val sourceQueue = queueTracks.ifEmpty { tracks }
@@ -667,7 +628,6 @@ class MainActivity : ComponentActivity() {
         queueTracks.clear()
         queueTracks.addAll(selectedTracks)
         currentTrack = selectedTracks.first()
-        fadeTransitionJob?.cancel()
         player?.volume = 1f
         val controller = player ?: run { pendingTrack = selectedTracks.first(); return }
         controller.setMediaItems(selectedTracks.map(::mediaItemFor), 0, 0L)
@@ -1455,8 +1415,8 @@ private fun SettingsScreen(
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Sync, null, tint = accent)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("Track fade", color = fg, fontWeight = FontWeight.Medium)
-                        Text("Fade-out / fade-in between tracks (no overlap)", color = muted, fontSize = 11.sp)
+                        Text("Crossfade", color = fg, fontWeight = FontWeight.Medium)
+                        Text("2-second overlapping transition • disabled during shuffle", color = muted, fontSize = 11.sp)
                     }
                     Switch(checked = fadeTransitionEnabled, onCheckedChange = onFadeTransitionChange)
                 }
