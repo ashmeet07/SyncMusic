@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -850,7 +849,7 @@ private fun TrackRow(
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
             Text(
                 track.title,
-                color = if (isCurrent) BrightCyan else MainText,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
                 maxLines = 1,
@@ -858,7 +857,7 @@ private fun TrackRow(
             )
             Text(
                 track.artist,
-                color = MutedText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -923,8 +922,8 @@ private fun EmptyState(
     ) {
         Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = ElectricBlue, modifier = Modifier.size(42.dp))
         Spacer(Modifier.height(14.dp))
-        Text(title, color = MainText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, color = MutedText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         if (actionLabel != null) {
             Spacer(Modifier.height(12.dp))
             TextButton(onClick = onAction) { Text(actionLabel, color = BrightCyan) }
@@ -938,7 +937,7 @@ private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boo
         Modifier.fillMaxWidth().padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = MainText, modifier = Modifier.weight(1f), fontSize = 13.sp)
+        Text(label, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), fontSize = 13.sp)
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
@@ -958,7 +957,7 @@ private fun PlayerBar(
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF10283A), RaisedInk)))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF10283A), MaterialTheme.colorScheme.surface)))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -970,16 +969,16 @@ private fun PlayerBar(
             Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Ink)
         }
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(track.title, color = MainText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            Text(track.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, color = MutedText, fontSize = 10.sp,
+            Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onToggleShuffle, modifier = Modifier.size(30.dp)) {
             Icon(Icons.Filled.Shuffle, contentDescription = "Toggle shuffle", tint = if (shuffleEnabled) NeonGreen else MutedText, modifier = Modifier.size(18.dp))
         }
         IconButton(onClick = onPrevious, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = MainText)
+            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(
             onClick = onToggle,
@@ -989,7 +988,7 @@ private fun PlayerBar(
                 contentDescription = if (isPlaying) "Pause" else "Play", tint = Ink)
         }
         IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = MainText)
+            Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onSurface)
         }
         IconButton(onClick = onCycleRepeat, modifier = Modifier.size(30.dp)) {
             Icon(
