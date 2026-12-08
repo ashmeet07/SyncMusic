@@ -841,11 +841,13 @@ private fun SyncMusicApp(
     }
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(
-        background = bg, surface = surface, primary = Color.White,
-        onBackground = foreground, onSurface = foreground
+        background = bg, surface = surface, primary = accent, onPrimary = Color.White,
+        secondary = SyncCyan, onBackground = foreground, onSurface = foreground,
+        surfaceVariant = Color(0xFF1B2636), onSurfaceVariant = secondary
     ) else lightColorScheme(
-        background = bg, surface = surface, primary = Color.Black,
-        onBackground = foreground, onSurface = foreground
+        background = bg, surface = surface, primary = accent, onPrimary = Color.White,
+        secondary = Color(0xFF168F88), onBackground = foreground, onSurface = foreground,
+        surfaceVariant = Color(0xFFE8EEF8), onSurfaceVariant = secondary
     )) {
         Surface(Modifier.fillMaxSize(), color = bg) {
             Box(Modifier.fillMaxSize()) {
