@@ -414,7 +414,7 @@ private fun SyncMusicApp(
                     .padding(
                         start = horizontalPadding,
                         end = horizontalPadding,
-                        top = if (compactHeight) 10.dp else 16.dp,
+                        top = if (landscape) 7.dp else if (compactHeight) 10.dp else 16.dp,
                         bottom = 10.dp
                     )
             ) {
@@ -454,7 +454,7 @@ private fun SyncMusicApp(
                     }
                 }
 
-                Spacer(Modifier.height(if (compactHeight) 10.dp else 18.dp))
+                Spacer(Modifier.height(if (landscape) 6.dp else if (compactHeight) 10.dp else 18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -571,6 +571,7 @@ private fun SyncMusicApp(
                         }
                         if (sortByTitle && selectedView != LibraryView.QUEUE) {
                             AlphabetRail(
+                                width = if (landscape) 18.dp else 24.dp,
                                 onLetter = { letter ->
                                     val index = visibleTracks.indexOfFirst {
                                         it.title.trim().firstOrNull()?.uppercaseChar() == letter
@@ -925,9 +926,9 @@ private fun TrackRow(
 }
 
 @Composable
-private fun AlphabetRail(onLetter: (Char) -> Unit) {
+private fun AlphabetRail(width: androidx.compose.ui.unit.Dp = 24.dp, onLetter: (Char) -> Unit) {
     Column(
-        Modifier.width(24.dp).fillMaxHeight().padding(start = 3.dp).pointerInput(onLetter) {
+        Modifier.width(width).fillMaxHeight().padding(start = 3.dp).pointerInput(onLetter) {
             detectDragGestures { change, _ ->
                 val fraction = (change.position.y / size.height).coerceIn(0f, 0.999f)
                 val index = (fraction * 27).toInt()
