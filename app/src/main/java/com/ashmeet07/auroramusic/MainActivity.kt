@@ -789,8 +789,8 @@ private fun AuroraApp(
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
+                isAppearanceLightStatusBars = !dark && !showFullPlayer
+                isAppearanceLightNavigationBars = !dark && !showFullPlayer
             }
         }
     }
