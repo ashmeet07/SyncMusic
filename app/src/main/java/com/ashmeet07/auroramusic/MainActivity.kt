@@ -377,6 +377,7 @@ class MainActivity : ComponentActivity() {
                         isPlaying = playing
                         mainHandler.removeCallbacks(progressTask)
                         if (playing) mainHandler.post(progressTask) else {
+                            currentPosition = player?.currentPosition ?: currentPosition
                             stopAudioVisualizer()
                             if (fadeTransitionJob?.isActive == true) {
                                 fadeTransitionJob?.cancel()
