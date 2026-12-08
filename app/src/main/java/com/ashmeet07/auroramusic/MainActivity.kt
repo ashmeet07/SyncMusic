@@ -618,15 +618,17 @@ class MainActivity : ComponentActivity() {
             val content = withContext(Dispatchers.IO) {
                 contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
             }
-            val parsed = content.lineSequence().mapNotNull { line ->
-                val match = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]\\s*(.*)").matchEntire(line.trim())
-                match?.let {
-                    val minutes = it.groupValues[1].toLongOrNull() ?: 0L
-                    val seconds = it.groupValues[2].toLongOrNull() ?: 0L
-                    val fraction = it.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-                    LyricLine((minutes * 60L + seconds) * 1000L + fraction, it.groupValues[4])
+            val timestampPattern = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
+            val parsed = content.lineSequence().flatMap { line ->
+                val matches = timestampPattern.findAll(line).toList()
+                val lyricText = timestampPattern.replace(line, "").trim()
+                matches.asSequence().map { match ->
+                    val minutes = match.groupValues[1].toLongOrNull() ?: 0L
+                    val seconds = match.groupValues[2].toLongOrNull() ?: 0L
+                    val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+                    LyricLine((minutes * 60L + seconds) * 1000L + fraction, lyricText)
                 }
-            }.sortedBy { it.timeMs }.toList()
+            }.filter { it.text.isNotBlank() }.sortedBy { it.timeMs }.toList()
             lyricLines = parsed
             plainLyrics = if (parsed.isEmpty()) content else ""
             android.widget.Toast.makeText(this@MainActivity, if (parsed.isEmpty()) "Lyrics loaded" else "Synced lyrics loaded", android.widget.Toast.LENGTH_SHORT).show()
