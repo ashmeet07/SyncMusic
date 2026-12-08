@@ -497,17 +497,20 @@ class MainActivity : ComponentActivity() {
             val found = try {
                 withContext(Dispatchers.IO) {
                 val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                val projection = arrayOf(
-                    MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
-                    MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
-                    MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
-                    MediaStore.Audio.Media.RELATIVE_PATH
-                ).takeIf { Build.VERSION.SDK_INT >= 29 }
-                    ?: arrayOf(
+                val projection = if (Build.VERSION.SDK_INT >= 29) {
+                    arrayOf(
+                        MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+                        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
+                        MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID,
+                        MediaStore.Audio.Media.RELATIVE_PATH
+                    )
+                } else {
+                    arrayOf(
                         MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
                         MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM,
                         MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM_ID
                     )
+                }
                 val folderPath = if (Build.VERSION.SDK_INT >= 29 && folderUri != null) {
                     runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(folderUri)).substringAfter(':', "").trim('/') }
                         .getOrNull()?.takeIf { it.isNotBlank() }
@@ -527,7 +530,7 @@ class MainActivity : ComponentActivity() {
                     val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                     val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                     val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-                    val folderCol = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                    val folderCol = if (Build.VERSION.SDK_INT >= 29) cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) else -1
                     while (cursor.moveToNext()) {
                         val id = cursor.getLong(idCol)
                         result += Track(
