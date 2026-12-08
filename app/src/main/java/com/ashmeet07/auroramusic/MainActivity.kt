@@ -976,7 +976,7 @@ private fun PlayerBar(
     Column(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF10283A), MaterialTheme.colorScheme.surface)))
+            .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface)))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
