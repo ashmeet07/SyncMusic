@@ -415,6 +415,11 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
                     playTrack(track)
                 },
+                onPlayQueueTrack = { track ->
+                    playCount += 1
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
+                    playTrack(track, resetQueue = false)
+                },
                 onPlayPlaylist = { selected ->
                     if (selected.isNotEmpty()) {
                         playCount += 1
@@ -676,6 +681,7 @@ private fun AuroraApp(
     isPlaying: Boolean,
     onScan: () -> Unit,
     onPlay: (Track) -> Unit,
+    onPlayQueueTrack: (Track) -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -789,7 +795,7 @@ private fun AuroraApp(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) {
                                     TrackRow(track, currentTrack?.id == track.id, foreground, secondary, divider,
-                                        onClick = { onPlay(track) }, trailing = {})
+                                        onClick = { onPlayQueueTrack(track) }, trailing = {})
                                 }
                                 IconButton(onClick = { if (index > 0) onMoveQueueItem(index, index - 1) }, enabled = index > 0) {
                                     Icon(Icons.Default.KeyboardArrowUp, "Move up")
