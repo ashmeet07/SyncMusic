@@ -33,6 +33,7 @@ class PlaybackService : MediaSessionService() {
     private var crossfadeStartedAt = 0L
     private var crossfadeActive = false
     private var handoffActive = false
+    private var replacingPlaylistForHandoff = false
     private var handoffRunnable: Runnable? = null
 
     private val ticker = object : Runnable {
@@ -69,14 +70,20 @@ class PlaybackService : MediaSessionService() {
 
         player.addListener(object : Player.Listener {
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-                if (!handoffActive) {
+                if (handoffActive && !replacingPlaylistForHandoff) {
+                    cancelCrossfade()
+                } else if (!handoffActive) {
                     if (crossfadeActive) cancelCrossfade()
                     prepareNextItem()
                 }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (!handoffActive) {
+                if (handoffActive) {
+                    val expectedUri = transitionPlayer?.currentMediaItem?.localConfiguration?.uri
+                    val incomingUri = mediaItem?.localConfiguration?.uri
+                    if (incomingUri != expectedUri) cancelCrossfade()
+                } else {
                     if (crossfadeActive) cancelCrossfade()
                     prepareNextItem()
                 }
@@ -217,7 +224,9 @@ class PlaybackService : MediaSessionService() {
         val nextPosition = secondary.currentPosition.coerceAtLeast(0L)
         handoffActive = true
         runCatching {
+            replacingPlaylistForHandoff = true
             player.setMediaItems(playlist, nextIndex, nextPosition)
+            replacingPlaylistForHandoff = false
             player.prepare()
             player.volume = 0f
             player.play()
@@ -273,6 +282,7 @@ class PlaybackService : MediaSessionService() {
                 player.addListener(readyListener)
             }
         }.onFailure {
+            replacingPlaylistForHandoff = false
             handoffActive = false
             cancelCrossfade()
         }
@@ -290,6 +300,7 @@ class PlaybackService : MediaSessionService() {
         }
         crossfadeActive = false
         handoffActive = false
+        replacingPlaylistForHandoff = false
         preparedNextIndex = C.INDEX_UNSET
         preparedNextUri = null
         crossfadeNextIndex = C.INDEX_UNSET
