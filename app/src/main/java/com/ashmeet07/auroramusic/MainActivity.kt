@@ -14,6 +14,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -71,7 +73,6 @@ data class Track(
 )
 
 private enum class LibraryView { ALL, FAVORITES, PLAYLISTS, QUEUE }
-private enum class ThemePreference { SYSTEM, LIGHT, DARK }
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
@@ -311,14 +312,7 @@ private fun SyncMusicApp(
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
-    var themePreference by remember(preferences) {
-        mutableStateOf(runCatching { ThemePreference.valueOf(preferences.getString("theme_mode", "SYSTEM") ?: "SYSTEM") }.getOrDefault(ThemePreference.SYSTEM))
-    }
-    val darkTheme = when (themePreference) {
-        ThemePreference.SYSTEM -> systemDark
-        ThemePreference.LIGHT -> false
-        ThemePreference.DARK -> true
-    }
+    val darkTheme = systemDark
     val Ink = if (darkTheme) Color(0xFF080B10) else Color(0xFFF5F8FC)
     val RaisedInk = if (darkTheme) Color(0xFF111821) else Color(0xFFFFFFFF)
     val MainText = if (darkTheme) Color(0xFFF3F8FC) else Color(0xFF111923)
@@ -425,39 +419,71 @@ private fun SyncMusicApp(
                         bottom = 10.dp
                     )
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        placeholder = { Text("Search songs, artists, albums", color = MutedText, fontSize = 13.sp) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search", tint = BrightCyan) },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = MutedText)
-                                }
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            disabledBorderColor = Color.Transparent,
-                            focusedContainerColor = RaisedInk,
-                            unfocusedContainerColor = RaisedInk,
-                            focusedTextColor = MainText,
-                            unfocusedTextColor = MainText,
-                            cursorColor = BrightCyan
-                        )
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    IconButton(
-                        onClick = { showSettings = true },
-                        modifier = Modifier.size(48.dp).clip(CircleShape).background(RaisedInk)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        Modifier.weight(1f).height(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(RaisedInk.copy(alpha = if (darkTheme) 0.88f else 0.96f))
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = BrightCyan)
+                        Icon(Icons.Filled.Search, contentDescription = "Search", tint = MutedText, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text("Search music", color = MutedText, fontSize = 14.sp, fontWeight = FontWeight.Normal)
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = MainText, fontSize = 14.sp),
+                                cursorBrush = Brush.verticalGradient(listOf(ElectricBlue, BrightCyan)),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = MutedText, modifier = Modifier.size(17.dp))
+                            }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { showQuickMenu = true }, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Filled.Tune, contentDescription = "Library options", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showQuickMenu,
+                            onDismissRequest = { showQuickMenu = false },
+                            modifier = Modifier.background(RaisedInk)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Favourites", color = MainText) },
+                                leadingIcon = { Icon(Icons.Filled.Favorite, null, tint = NeonGreen) },
+                                onClick = { selectedView = LibraryView.FAVORITES; selectedPlaylist = null; showQuickMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Playlists", color = MainText) },
+                                leadingIcon = { Icon(Icons.Filled.QueueMusic, null, tint = BrightCyan) },
+                                onClick = { selectedView = LibraryView.PLAYLISTS; selectedPlaylist = null; showQuickMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Queue", color = MainText) },
+                                leadingIcon = { Icon(Icons.Filled.PlaylistPlay, null, tint = SignalOrange) },
+                                onClick = { selectedView = LibraryView.QUEUE; selectedPlaylist = null; showQuickMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("New playlist", color = MainText) },
+                                leadingIcon = { Icon(Icons.Filled.Add, null, tint = ElectricBlue) },
+                                onClick = { showCreatePlaylist = true; showQuickMenu = false }
+                            )
+                        }
+                    }
+                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
                     }
                 }
 
@@ -471,8 +497,8 @@ private fun SyncMusicApp(
                                 LibraryView.PLAYLISTS -> selectedPlaylist ?: "Your playlists"
                                 LibraryView.QUEUE -> "Up next"
                             },
-                            color = MainText, fontSize = if (compactHeight) 22.sp else 27.sp, fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp
+                            color = MainText, fontSize = if (compactHeight) 21.sp else 24.sp, fontWeight = FontWeight.Medium,
+                            letterSpacing = (-0.35).sp
                         )
                         Text(
                             when (selectedView) {
@@ -609,44 +635,6 @@ private fun SyncMusicApp(
                 }
             }
 
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (currentTrack != null) if (compactHeight) 126.dp else 154.dp else 22.dp)) {
-                Column(horizontalAlignment = Alignment.End) {
-                    DropdownMenu(
-                        expanded = showQuickMenu,
-                        onDismissRequest = { showQuickMenu = false },
-                        modifier = Modifier.background(RaisedInk)
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Favourites", color = MainText) },
-                            leadingIcon = { Icon(Icons.Filled.Favorite, null, tint = NeonGreen) },
-                            onClick = { selectedView = LibraryView.FAVORITES; selectedPlaylist = null; showQuickMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Playlists", color = MainText) },
-                            leadingIcon = { Icon(Icons.Filled.QueueMusic, null, tint = BrightCyan) },
-                            onClick = { selectedView = LibraryView.PLAYLISTS; selectedPlaylist = null; showQuickMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Queue", color = MainText) },
-                            leadingIcon = { Icon(Icons.Filled.PlaylistPlay, null, tint = SignalOrange) },
-                            onClick = { selectedView = LibraryView.QUEUE; selectedPlaylist = null; showQuickMenu = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("New playlist", color = MainText) },
-                            leadingIcon = { Icon(Icons.Filled.Add, null, tint = ElectricBlue) },
-                            onClick = { showCreatePlaylist = true; showQuickMenu = false }
-                        )
-                    }
-                    FloatingActionButton(
-                        onClick = { showQuickMenu = true },
-                        containerColor = ElectricBlue,
-                        contentColor = Ink,
-                        shape = CircleShape
-                    ) {
-                        Icon(Icons.Filled.Tune, contentDescription = "Library options")
-                    }
-                }
-            }
         }
     }
 
@@ -723,20 +711,7 @@ private fun SyncMusicApp(
             title = { Text("Settings", color = MainText, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
-                    Text("Appearance", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ThemePreference.values().forEach { option ->
-                            val selected = themePreference == option
-                            TextButton(
-                                onClick = {
-                                    themePreference = option
-                                    preferences.edit().putString("theme_mode", option.name).apply()
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.textButtonColors(contentColor = if (selected) ElectricBlue else MutedText)
-                            ) { Text(option.name.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 11.sp) }
-                        }
-                    }
+                    Text("Appearance follows your device theme", color = MutedText, fontSize = 12.sp)
                     SettingSwitch("Show track duration", showDuration, { showDuration = it })
                     SettingSwitch("Sort songs alphabetically", sortByTitle, { sortByTitle = it })
                     SettingSwitch("Shuffle playback", shuffleEnabled, { onToggleShuffle() })
@@ -1022,16 +997,16 @@ private fun PlayerBar(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp, bottom = 2.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.surface
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
                         )
                     )
                 )
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             if (wideLayout) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1135,8 +1110,8 @@ private fun TrackNowPlayingInfo(track: Track, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
             contentAlignment = Alignment.Center
         ) {
@@ -1151,7 +1126,7 @@ private fun TrackNowPlayingInfo(track: Track, modifier: Modifier = Modifier) {
                 track.title,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
