@@ -598,9 +598,19 @@ class MainActivity : ComponentActivity() {
         overrides.put(trackId.toString(), JSONObject()
             .put("title", safeTitle).put("artist", safeArtist).put("album", safeAlbum))
         getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("metadata_overrides", overrides.toString()).apply()
-        tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { tracks[it] = tracks[it].copy(title = safeTitle, artist = safeArtist, album = safeAlbum) }
-        queueTracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { queueTracks[it] = queueTracks[it].copy(title = safeTitle, artist = safeArtist, album = safeAlbum) }
-        if (currentTrack?.id == trackId) currentTrack = currentTrack?.copy(title = safeTitle, artist = safeArtist, album = safeAlbum)
+        val updatedTrack = tracks.firstOrNull { it.id == trackId }?.copy(
+            title = safeTitle, artist = safeArtist, album = safeAlbum
+        ) ?: return
+        tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { tracks[it] = updatedTrack }
+        queueTracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { queueTracks[it] = updatedTrack }
+        if (currentTrack?.id == trackId) currentTrack = updatedTrack
+        player?.let { controller ->
+            for (index in 0 until controller.mediaItemCount) {
+                if (controller.getMediaItemAt(index).localConfiguration?.uri == updatedTrack.uri) {
+                    controller.replaceMediaItem(index, mediaItemFor(updatedTrack))
+                }
+            }
+        }
     }
 
     private fun syncQueueFromPlayer() {
