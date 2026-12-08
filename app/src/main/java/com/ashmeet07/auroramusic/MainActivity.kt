@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startAudioVisualizer() {
-        val sessionId = player?.audioSessionId ?: 0
+        val sessionId = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("audio_session_id", 0)
         if (sessionId == 0) {
             android.widget.Toast.makeText(this, "Audio visualizer is unavailable for this playback session", android.widget.Toast.LENGTH_LONG).show()
             return
