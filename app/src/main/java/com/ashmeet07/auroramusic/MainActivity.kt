@@ -464,7 +464,7 @@ class MainActivity : ComponentActivity() {
                 onBackup = { backupPicker.launch("aurora-backup.json") },
                 onRestore = { restorePicker.launch(arrayOf("application/json", "text/*")) },
                 onSleepTimer = { minutes ->
-                    val deadline = if (minutes > 0) SystemClock.elapsedRealtime() + minutes * 60_000L else 0L
+                    val deadline = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
                     getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
                         .putLong("sleep_timer_deadline", deadline).apply()
                 }
