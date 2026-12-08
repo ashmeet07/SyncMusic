@@ -997,78 +997,205 @@ private fun PlayerBar(
     onPrevious: () -> Unit,
     shuffleEnabled: Boolean,
     repeatMode: Int,
-    playbackPositionMs: Long,
+    playbackPositionMs: androidx.compose.runtime.State<Long>,
     onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit
 ) {
-    val currentPositionMs by playbackPositionMs
-    val safeDuration = track.duration.coerceAtLeast(1L)
-    val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-    var sliderProgress by remember(track.id) { mutableFloatStateOf(progress) }
-    var isDraggingSlider by remember(track.id) { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface)))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wideLayout = maxWidth >= 560.dp
+        val currentPositionMs by playbackPositionMs
+        val safeDuration = track.duration.coerceAtLeast(1L)
+        val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+        var sliderProgress by remember(track.id) { mutableFloatStateOf(progress) }
+        var isDraggingSlider by remember(track.id) { mutableStateOf(false) }
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 2.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            if (wideLayout) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TrackNowPlayingInfo(track, Modifier.weight(1f))
+                    PlaybackControls(
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        isPlaying = isPlaying,
+                        onToggle = onToggle,
+                        onNext = onNext,
+                        onPrevious = onPrevious,
+                        onToggleShuffle = onToggleShuffle,
+                        onCycleRepeat = onCycleRepeat
+                    )
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TrackNowPlayingInfo(track, Modifier.weight(1f))
+                    IconButton(
+                        onClick = onToggle,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(ElectricBlue)
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(25.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                PlaybackControls(
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    isPlaying = isPlaying,
+                    onToggle = onToggle,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                    onToggleShuffle = onToggleShuffle,
+                    onCycleRepeat = onCycleRepeat,
+                    compact = true
+                )
+            }
+
+            Slider(
+                value = if (isDraggingSlider) sliderProgress else progress,
+                onValueChange = {
+                    sliderProgress = it
+                    isDraggingSlider = true
+                },
+                onValueChangeFinished = {
+                    onSeekTo((sliderProgress * safeDuration).toLong())
+                    isDraggingSlider = false
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp),
+                colors = SliderDefaults.colors(
+                    thumbColor = ElectricBlue,
+                    activeTrackColor = BrightCyan,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+                )
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    formatDuration(if (isDraggingSlider) (sliderProgress * safeDuration).toLong() else currentPositionMs),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.sp
+                )
+                Text(
+                    formatDuration(track.duration),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackNowPlayingInfo(track: Track, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Ink)
+            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = Color(0xFF00131B), modifier = Modifier.size(24.dp))
         }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(track.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(30.dp)) {
-            Icon(Icons.Filled.Shuffle, contentDescription = "Toggle shuffle", tint = if (shuffleEnabled) NeonGreen else MutedText, modifier = Modifier.size(18.dp))
-        }
-        IconButton(onClick = onPrevious, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurface)
-        }
-        IconButton(
-            onClick = onToggle,
-            modifier = Modifier.size(38.dp).clip(CircleShape).background(ElectricBlue)
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 11.dp, end = 8.dp)
         ) {
-            Icon(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (isPlaying) "Pause" else "Play", tint = Ink)
+            Text(
+                track.title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                track.artist,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
-            Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun PlaybackControls(
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    isPlaying: Boolean,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    compact: Boolean = false
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(if (compact) 40.dp else 36.dp)) {
+            Icon(
+                Icons.Filled.Shuffle,
+                contentDescription = "Toggle shuffle",
+                tint = if (shuffleEnabled) NeonGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
         }
-        IconButton(onClick = onCycleRepeat, modifier = Modifier.size(30.dp)) {
+        IconButton(onClick = onPrevious, modifier = Modifier.size(if (compact) 42.dp else 36.dp)) {
+            Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(23.dp))
+        }
+        if (compact) {
+            IconButton(
+                onClick = onToggle,
+                modifier = Modifier.size(42.dp).clip(CircleShape).background(ElectricBlue)
+            ) {
+                Icon(
+                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = Color.White,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
+        }
+        IconButton(onClick = onNext, modifier = Modifier.size(if (compact) 42.dp else 36.dp)) {
+            Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(23.dp))
+        }
+        IconButton(onClick = onCycleRepeat, modifier = Modifier.size(if (compact) 40.dp else 36.dp)) {
             Icon(
                 if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                 contentDescription = "Repeat ${when (repeatMode) { Player.REPEAT_MODE_ALL -> "all"; Player.REPEAT_MODE_ONE -> "one"; else -> "off" }}",
-                tint = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else BrightCyan,
-                modifier = Modifier.size(18.dp)
+                tint = if (repeatMode == Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.onSurfaceVariant else BrightCyan,
+                modifier = Modifier.size(19.dp)
             )
-        }
-        }
-        Slider(
-            value = if (isDraggingSlider) sliderProgress else progress,
-            onValueChange = { sliderProgress = it; isDraggingSlider = true },
-            onValueChangeFinished = {
-                onSeekTo((sliderProgress * safeDuration).toLong())
-                isDraggingSlider = false
-            },
-            modifier = Modifier.fillMaxWidth().height(20.dp),
-            colors = SliderDefaults.colors(
-                thumbColor = ElectricBlue,
-                activeTrackColor = BrightCyan,
-                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-            )
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatDuration(currentPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
-            Text(formatDuration(track.duration), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
         }
     }
 }
