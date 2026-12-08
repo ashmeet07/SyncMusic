@@ -1328,6 +1328,8 @@ private fun SettingsScreen(
                     val intent = android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
                     if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
                 }
+                SettingLine(Icons.Default.SpatialAudio, "Dolby Atmos & head tracking", "Aurora does not decode Atmos; Android and certified devices manage these effects", fg, muted)
+                SettingLine(Icons.Default.HighQuality, "Lossless & Hi-Res audio", "Playback depends on source format and Android device decoders; no upsampling", fg, muted)
                 SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
                 SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically • Tap to set", fg, muted) { showTimerDialog = true }
             }
@@ -1366,9 +1368,13 @@ private fun SettingsScreen(
             onDismissRequest = { showVisualizerDialog = false; onStopVisualizer() },
             title = { Text("Aurora live visualizer") },
             text = {
-                Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
-                    visualizerBars.forEach { level ->
-                        Box(Modifier.weight(1f).height((8f + level * 108f).dp).clip(RoundedCornerShape(4.dp)).background(accent))
+                if (visualizerBars.none { it > 0.05f }) {
+                    Text("Start playback and allow audio capture to see the live spectrum.", color = muted, fontSize = 12.sp)
+                } else {
+                    Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                        visualizerBars.forEach { level ->
+                            Box(Modifier.weight(1f).height((8f + level * 108f).dp).clip(RoundedCornerShape(4.dp)).background(accent))
+                        }
                     }
                 }
             },
