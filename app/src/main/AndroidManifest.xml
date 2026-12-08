@@ -39,7 +39,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@drawable/aurora_icon_teal"
+            android:icon="@mipmap/aurora_teal"
             android:label="Aurora Music">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
