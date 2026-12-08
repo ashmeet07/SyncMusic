@@ -42,7 +42,7 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 
 ## Build and install
 
-1. Install Android Studio, Android SDK Platform 35 and JDK 17.
+1. Install Android Studio, Android SDK Platform 35, JDK 17 and Gradle 8.9 (the CI build uses Gradle 8.9).
 2. Open this repository in Android Studio and allow Gradle sync.
 3. Build the debug APK with:
 
