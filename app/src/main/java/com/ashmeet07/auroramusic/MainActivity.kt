@@ -1550,12 +1550,20 @@ private fun SettingsScreen(
             onDismissRequest = { showEqualizerDialog = false },
             title = { Text("Aurora equalizer") },
             text = {
-                if (eqBandLevels.isEmpty()) Text("Start playing a song to enable the in-app equalizer.")
-                else Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    eqBandLevels.forEachIndexed { index, level ->
-                        Text(eqBandLabels.getOrElse(index) { "Band ${index + 1}" }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Slider(value = level.toFloat(), valueRange = eqMin.toFloat()..eqMax.toFloat(),
-                            onValueChange = { onEqBandChange(index, it.toInt()) })
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Equalizer enabled", color = fg, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Switch(checked = eqEnabled, onCheckedChange = onEqEnabledChange)
+                    }
+                    if (eqBandLevels.isEmpty()) {
+                        Text("Start playback to initialize the device equalizer.", color = muted, fontSize = 12.sp)
+                    } else {
+                        eqBandLevels.forEachIndexed { index, level ->
+                            Text(eqBandLabels.getOrElse(index) { "Band ${index + 1}" }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Slider(value = level.toFloat(), valueRange = eqMin.toFloat()..eqMax.toFloat(),
+                                enabled = eqEnabled,
+                                onValueChange = { onEqBandChange(index, it.toInt()) })
+                        }
                     }
                 }
             },
