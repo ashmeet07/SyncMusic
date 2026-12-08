@@ -346,23 +346,29 @@ private fun SyncMusicApp(
 
     val visibleTracks by remember {
         derivedStateOf {
-            val filtered = tracks.filter { track ->
-                val matchesQuery = query.isBlank() ||
-                    track.title.contains(query, ignoreCase = true) ||
-                    track.artist.contains(query, ignoreCase = true) ||
-                    track.album.contains(query, ignoreCase = true)
-                val matchesView = when (selectedView) {
-                    LibraryView.ALL -> true
-                    LibraryView.FAVORITES -> likedIds.contains(track.id)
-                    LibraryView.PLAYLISTS -> selectedPlaylist?.let { playlistContents[it]?.contains(track.id) == true } == true
-                    LibraryView.QUEUE -> queuedTracks.any { it.id == track.id }
-                }
-                matchesQuery && matchesView
-            }
             if (selectedView == LibraryView.QUEUE) {
-                queuedTracks.filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
-            } else if (sortByTitle) filtered.sortedBy { it.title.lowercase() }
-            else filtered.sortedByDescending { it.duration }
+                queuedTracks.filter {
+                    query.isBlank() ||
+                        it.title.contains(query, ignoreCase = true) ||
+                        it.artist.contains(query, ignoreCase = true)
+                }
+            } else {
+                val filtered = tracks.filter { track ->
+                    val matchesQuery = query.isBlank() ||
+                        track.title.contains(query, ignoreCase = true) ||
+                        track.artist.contains(query, ignoreCase = true) ||
+                        track.album.contains(query, ignoreCase = true)
+                    val matchesView = when (selectedView) {
+                        LibraryView.ALL -> true
+                        LibraryView.FAVORITES -> likedIds.contains(track.id)
+                        LibraryView.PLAYLISTS -> selectedPlaylist?.let { playlistContents[it]?.contains(track.id) == true } == true
+                        LibraryView.QUEUE -> false
+                    }
+                    matchesQuery && matchesView
+                }
+                if (sortByTitle) filtered.sortedBy { it.title.lowercase() }
+                else filtered.sortedByDescending { it.duration }
+            }
         }
     }
 
