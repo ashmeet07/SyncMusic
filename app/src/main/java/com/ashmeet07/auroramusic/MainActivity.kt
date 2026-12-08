@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 .put("appIconStyle", appIconStyle)
                 .put("fadeTransition", fadeTransitionEnabled)
                 .put("eqLevels", prefs.getString("eq_levels", ""))
+                .put("eqEnabled", prefs.getBoolean("eq_enabled", false))
                 .put("lyricsUri", prefs.getString("lyrics_uri", ""))
                 .put("musicFolder", prefs.getString("music_folder", ""))
                 .put("metadataOverrides", prefs.getString("metadata_overrides", "{}"))
@@ -180,7 +181,7 @@ class MainActivity : ComponentActivity() {
                 val restoredPlaylists = backup.optString("playlists", "[]")
                 val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
                 playbackSpeed = backup.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
-                eqEnabled = backup.optBoolean("eq_enabled", false)
+                eqEnabled = backup.optBoolean("eqEnabled", false)
                 playCount = backup.optInt("playCount", 0).coerceAtLeast(0)
                 appIconStyle = if (backup.optString("appIconStyle", "dark") == "teal") "teal" else "dark"
                 fadeTransitionEnabled = backup.optBoolean("fadeTransition", false)
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
                     .putString("app_icon_style", appIconStyle)
                     .putBoolean("fade_transition", fadeTransitionEnabled)
                     .putString("eq_levels", backup.optString("eqLevels", ""))
+                    .putBoolean("eq_enabled", eqEnabled)
                     .putString("lyrics_uri", backup.optString("lyricsUri", "").takeIf { it.isNotBlank() })
                     .putString("music_folder", backup.optString("musicFolder", "").takeIf { it.isNotBlank() })
                     .putString("metadata_overrides", backup.optString("metadataOverrides", "{}"))
@@ -720,8 +722,6 @@ class MainActivity : ComponentActivity() {
         lyricsJob?.cancel()
         mainHandler.removeCallbacks(progressTask)
         stopAudioVisualizer()
-        runCatching { equalizer?.release() }
-        equalizer = null
         controllerFuture?.let { MediaController.releaseFuture(it) }
         player = null
         super.onDestroy()
