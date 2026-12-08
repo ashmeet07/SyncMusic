@@ -539,7 +539,7 @@ class MainActivity : ComponentActivity() {
                             cursor.getString(albumCol) ?: "Unknown album",
                             cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id),
                             Uri.parse("content://media/external/audio/albumart/${cursor.getLong(albumIdCol)}"),
-                            if (folderCol >= 0) cursor.getString(folderCol)?.trimEnd('/') ?: "Unknown folder" else "Unknown folder"
+                            if (folderCol >= 0) cursor.getString(folderCol)?.trimEnd('/') ?: "Unknown folder" else "Device storage"
                         )
                     }
                 }
