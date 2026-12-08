@@ -510,11 +510,11 @@ private fun AuroraApp(
                         )
                         Destination.SEARCH -> SearchScreen(
                             tracks, query, { query = it }, foreground, secondary, surface,
-                            onPlay
+                            onPlay, favorites.toSet(), onFavorite
                         )
                         Destination.LIBRARY -> LibraryScreen(
                             tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
-                            foreground, secondary, divider, onPlay
+                            foreground, secondary, divider, onPlay, onFavorite
                         )
                         Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay)
                         Destination.SETTINGS -> SettingsScreen(
@@ -575,7 +575,7 @@ private fun AuroraApp(
                     shuffleEnabled = shuffleEnabled, repeatMode = repeatMode,
                     onBack = { showFullPlayer = false }, onToggle = onToggle,
                     onNext = onNext, onPrevious = onPrevious, onSeek = onSeek,
-                    onShuffle = onShuffle, onRepeat = onRepeat, onQueue = { showQueue = true }
+                    onShuffle = onShuffle, onRepeat = onRepeat, onQueue = { showFullPlayer = false; showQueue = true }
                 )
             }
         }
@@ -817,7 +817,8 @@ private fun TrackArtwork(track: Track, modifier: Modifier = Modifier, shape: Rou
 @Composable
 private fun SearchScreen(
     tracks: List<Track>, query: String, onQuery: (String) -> Unit,
-    fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit
+    fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit,
+    favorites: Set<Long>, onFavorite: (Long) -> Unit
 ) {
     val trackSnapshot = tracks.toList()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -839,7 +840,11 @@ private fun SearchScreen(
         }
         LazyColumn {
             items(filtered, key = { it.id }) { track ->
-                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {})
+                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {
+                    IconButton(onClick = { onFavorite(track.id) }) {
+                        Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+                    }
+                })
             }
         }
     }
@@ -848,7 +853,7 @@ private fun SearchScreen(
 @Composable
 private fun LibraryScreen(
     tracks: List<Track>, favorites: Set<Long>, filter: String, onFilter: (String) -> Unit,
-    fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit
+    fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit, onFavorite: (Long) -> Unit
 ) {
     val trackSnapshot = tracks.toList()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -884,8 +889,11 @@ private fun LibraryScreen(
                     "Folders" -> "${track.folder} • ${trackSnapshot.count { it.folder == track.folder }} tracks"
                     else -> null
                 }
-                TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {},
-                    displayTitle = title, displaySubtitle = subtitle)
+                TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {
+                    IconButton(onClick = { onFavorite(track.id) }) {
+                        Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
+                    }
+                }, displayTitle = title, displaySubtitle = subtitle)
             }
         }
     }
