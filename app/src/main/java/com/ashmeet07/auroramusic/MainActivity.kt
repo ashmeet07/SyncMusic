@@ -1122,6 +1122,9 @@ private fun LibraryScreen(
     fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit, onFavorite: (Long) -> Unit
 ) {
     val trackSnapshot = tracks.toList()
+    val artistCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.artist }.eachCount() }
+    val albumCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.album }.eachCount() }
+    val folderCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.folder }.eachCount() }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Library", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("Everything stored on this device", color = muted, fontSize = 12.sp)
@@ -1150,9 +1153,9 @@ private fun LibraryScreen(
                     else -> null
                 }
                 val subtitle = when (filter) {
-                    "Albums" -> track.artist
-                    "Artists" -> "${trackSnapshot.count { it.artist == track.artist }} tracks"
-                    "Folders" -> "${track.folder} • ${trackSnapshot.count { it.folder == track.folder }} tracks"
+                    "Albums" -> "${albumCounts[track.album] ?: 0} tracks • ${track.artist}"
+                    "Artists" -> "${artistCounts[track.artist] ?: 0} tracks"
+                    "Folders" -> "${track.folder} • ${folderCounts[track.folder] ?: 0} tracks"
                     else -> null
                 }
                 TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {
