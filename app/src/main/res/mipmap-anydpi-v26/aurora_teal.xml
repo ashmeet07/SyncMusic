@@ -1,0 +1,4 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/holo_teal_dark" />
+    <foreground android:drawable="@drawable/aurora_icon_teal_foreground" />
+</adaptive-icon>
