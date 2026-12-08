@@ -1,44 +1,287 @@
 package com.ashmeet07.auroramusic
 
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @UnstableApi
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var primaryPlayer: ExoPlayer? = null
+    private var transitionPlayer: ExoPlayer? = null
+    private var audioAttributes: AudioAttributes? = null
+    private var audioSessionId: Int = 0
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var crossfadeEnabled = false
+    private var pauseAtEndEnabled = false
+    private var preparedNextIndex = C.INDEX_UNSET
+    private var preparedNextUri: android.net.Uri? = null
+    private var crossfadeNextIndex = C.INDEX_UNSET
+    private var crossfadeStartedAt = 0L
+    private var crossfadeActive = false
+    private var handoffActive = false
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            updateCrossfade()
+            handler.postDelayed(this, 50L)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
-        val audioAttributes = AudioAttributes.Builder()
+        val manager = getSystemService(AudioManager::class.java)
+        audioSessionId = manager.generateAudioSessionId()
+        if (audioSessionId != AudioManager.ERROR) {
+            getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
+                .putInt("audio_session_id", audioSessionId).apply()
+        }
+
+        audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
+
         val player = ExoPlayer.Builder(this).build().apply {
-            setAudioAttributes(audioAttributes, true)
+            setAudioAttributes(audioAttributes!!, true)
             setHandleAudioBecomingNoisy(true)
-            val sessionId = getSystemService(AudioManager::class.java).generateAudioSessionId()
-            if (sessionId != AudioManager.ERROR) {
-                setAudioSessionId(sessionId)
-                getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
-                    .putInt("audio_session_id", sessionId).apply()
+            if (audioSessionId != AudioManager.ERROR) setAudioSessionId(audioSessionId)
+        }
+        primaryPlayer = player
+        crossfadeEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE)
+            .getBoolean("fade_transition", false)
+        mediaSession = MediaSession.Builder(this, player).build()
+
+        player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (!handoffActive) {
+                    if (crossfadeActive) cancelCrossfade()
+                    prepareNextItem()
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (!handoffActive) {
+                    if (crossfadeActive) cancelCrossfade()
+                    prepareNextItem()
+                }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    if (crossfadeActive && transitionPlayer?.isPlaying == true) {
+                        finishCrossfadeHandoff()
+                    } else {
+                        val nextIndex = player.nextMediaItemIndex
+                        if (nextIndex != C.INDEX_UNSET) {
+                            player.setPauseAtEndOfMediaItems(false)
+                            pauseAtEndEnabled = false
+                            player.seekToNextMediaItem()
+                            player.play()
+                        }
+                    }
+                } else if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    if (crossfadeActive) cancelCrossfade()
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                cancelCrossfade()
+            }
+        })
+
+        handler.post(ticker)
+    }
+
+    private fun updateCrossfade() {
+        val player = primaryPlayer ?: return
+        val enabled = getSharedPreferences("aurora_library", MODE_PRIVATE)
+            .getBoolean("fade_transition", false)
+        if (enabled != crossfadeEnabled) {
+            crossfadeEnabled = enabled
+            if (!enabled && crossfadeActive) cancelCrossfade()
+        }
+
+        val nextIndex = player.nextMediaItemIndex
+        val canCrossfade = crossfadeEnabled &&
+            !player.shuffleModeEnabled &&
+            player.repeatMode != Player.REPEAT_MODE_ONE &&
+            nextIndex != C.INDEX_UNSET
+
+        if (pauseAtEndEnabled != canCrossfade) {
+            player.setPauseAtEndOfMediaItems(canCrossfade)
+            pauseAtEndEnabled = canCrossfade
+        }
+
+        if (!canCrossfade || !player.isPlaying || handoffActive) {
+            if (!canCrossfade && crossfadeActive) cancelCrossfade()
+            return
+        }
+
+        if (!crossfadeActive) {
+            prepareNextItem()
+            val remaining = player.duration - player.currentPosition
+            val next = transitionPlayer
+            if (remaining in 1L..2_000L &&
+                preparedNextIndex == nextIndex &&
+                next?.playbackState == Player.STATE_READY
+            ) {
+                beginCrossfade(nextIndex)
             }
         }
-        mediaSession = MediaSession.Builder(this, player).build()
+
+        if (crossfadeActive) {
+            val fraction = ((SystemClock.elapsedRealtime() - crossfadeStartedAt) / 2_000f).coerceIn(0f, 1f)
+            val angle = fraction * (PI / 2.0)
+            player.volume = cos(angle).toFloat()
+            transitionPlayer?.volume = sin(angle).toFloat()
+        }
+    }
+
+    private fun prepareNextItem() {
+        val player = primaryPlayer ?: return
+        if (!crossfadeEnabled || player.shuffleModeEnabled || player.repeatMode == Player.REPEAT_MODE_ONE) return
+        val nextIndex = player.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET) {
+            clearTransitionPlayer()
+            return
+        }
+        val item = player.getMediaItemAt(nextIndex)
+        val uri = item.localConfiguration?.uri
+        if (preparedNextIndex == nextIndex && preparedNextUri == uri &&
+            transitionPlayer?.playbackState != Player.STATE_IDLE
+        ) return
+
+        val secondary = transitionPlayer ?: ExoPlayer.Builder(this).build().also { created ->
+            audioAttributes?.let { created.setAudioAttributes(it, false) }
+            created.setHandleAudioBecomingNoisy(false)
+            if (audioSessionId != AudioManager.ERROR) created.setAudioSessionId(audioSessionId)
+            created.volume = 0f
+            transitionPlayer = created
+        }
+
+        runCatching {
+            secondary.stop()
+            secondary.clearMediaItems()
+            secondary.volume = 0f
+            secondary.setMediaItem(item)
+            secondary.prepare()
+            preparedNextIndex = nextIndex
+            preparedNextUri = uri
+        }.onFailure {
+            clearTransitionPlayer()
+        }
+    }
+
+    private fun beginCrossfade(nextIndex: Int) {
+        val secondary = transitionPlayer ?: return
+        runCatching {
+            secondary.seekTo(0L)
+            secondary.volume = 0f
+            secondary.play()
+            crossfadeNextIndex = nextIndex
+            crossfadeStartedAt = SystemClock.elapsedRealtime()
+            crossfadeActive = true
+        }.onFailure {
+            cancelCrossfade()
+        }
+    }
+
+    private fun finishCrossfadeHandoff() {
+        val player = primaryPlayer ?: return
+        val secondary = transitionPlayer ?: return
+        val nextIndex = crossfadeNextIndex
+        if (nextIndex !in 0 until player.mediaItemCount) {
+            cancelCrossfade()
+            return
+        }
+
+        val playlist = (0 until player.mediaItemCount).map(player::getMediaItemAt)
+        val nextPosition = secondary.currentPosition.coerceAtLeast(0L)
+        handoffActive = true
+        runCatching {
+            player.setMediaItems(playlist, nextIndex, nextPosition)
+            player.prepare()
+            player.volume = 0f
+            player.play()
+            val startedAt = SystemClock.elapsedRealtime()
+            val handoff = object : Runnable {
+                override fun run() {
+                    val fraction = ((SystemClock.elapsedRealtime() - startedAt) / 250f).coerceIn(0f, 1f)
+                    player.volume = fraction
+                    secondary.volume = 1f - fraction
+                    if (fraction < 1f) {
+                        handler.postDelayed(this, 20L)
+                    } else {
+                        secondary.pause()
+                        secondary.clearMediaItems()
+                        secondary.volume = 0f
+                        crossfadeActive = false
+                        handoffActive = false
+                        preparedNextIndex = C.INDEX_UNSET
+                        preparedNextUri = null
+                        crossfadeNextIndex = C.INDEX_UNSET
+                        player.volume = 1f
+                        prepareNextItem()
+                    }
+                }
+            }
+            handler.post(handoff)
+        }.onFailure {
+            handoffActive = false
+            cancelCrossfade()
+        }
+    }
+
+    private fun cancelCrossfade() {
+        val player = primaryPlayer
+        runCatching {
+            transitionPlayer?.pause()
+            transitionPlayer?.clearMediaItems()
+            transitionPlayer?.volume = 0f
+            player?.volume = 1f
+        }
+        crossfadeActive = false
+        handoffActive = false
+        preparedNextIndex = C.INDEX_UNSET
+        preparedNextUri = null
+        crossfadeNextIndex = C.INDEX_UNSET
+    }
+
+    private fun clearTransitionPlayer() {
+        runCatching {
+            transitionPlayer?.stop()
+            transitionPlayer?.clearMediaItems()
+            transitionPlayer?.volume = 0f
+        }
+        preparedNextIndex = C.INDEX_UNSET
+        preparedNextUri = null
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onDestroy() {
-        mediaSession?.run {
-            player.release()
-            release()
-        }
+        handler.removeCallbacks(ticker)
+        cancelCrossfade()
+        transitionPlayer?.release()
+        transitionPlayer = null
+        mediaSession?.release()
         mediaSession = null
+        primaryPlayer?.release()
+        primaryPlayer = null
         super.onDestroy()
     }
 }
