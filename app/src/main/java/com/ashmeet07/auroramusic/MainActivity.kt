@@ -389,6 +389,11 @@ class MainActivity : ComponentActivity() {
                 })
                 pendingTrack?.let { playTrack(it, resetQueue = false) }
                 pendingTrack = null
+                isPlaying = player?.isPlaying == true
+                currentPosition = player?.currentPosition ?: 0L
+                shuffleEnabled = player?.shuffleModeEnabled == true
+                repeatModeState = player?.repeatMode ?: Player.REPEAT_MODE_OFF
+                syncQueueFromPlayer()
             } catch (_: Exception) { }
         }, ContextCompat.getMainExecutor(this))
         playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
@@ -557,6 +562,22 @@ class MainActivity : ComponentActivity() {
             }
             tracks.clear()
             tracks.addAll(found)
+            syncQueueFromPlayer()
+        }
+    }
+
+    private fun syncQueueFromPlayer() {
+        val controller = player ?: return
+        val restored = (0 until controller.mediaItemCount).mapNotNull { index ->
+            val uri = controller.getMediaItemAt(index).localConfiguration?.uri ?: return@mapNotNull null
+            tracks.firstOrNull { it.uri == uri }
+        }
+        if (restored.isNotEmpty()) {
+            queueTracks.clear()
+            queueTracks.addAll(restored)
+            val currentUri = controller.currentMediaItem?.localConfiguration?.uri
+            currentTrack = tracks.firstOrNull { it.uri == currentUri } ?: currentTrack
+            currentPosition = controller.currentPosition.coerceAtLeast(0L)
         }
     }
 
