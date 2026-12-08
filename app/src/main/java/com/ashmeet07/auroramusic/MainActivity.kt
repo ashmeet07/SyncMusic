@@ -598,7 +598,8 @@ private fun SyncMusicApp(
                         playbackPositionMs = playbackPositionMs,
                         onSeekTo = onSeekTo,
                         onToggleShuffle = onToggleShuffle,
-                        onCycleRepeat = onCycleRepeat
+                        onCycleRepeat = onCycleRepeat,
+                        modifier = Modifier.width(230.dp)
                     )
                 }
             }
@@ -1080,7 +1081,8 @@ private fun PlayerBar(
                     onPrevious = onPrevious,
                     onToggleShuffle = onToggleShuffle,
                     onCycleRepeat = onCycleRepeat,
-                    compact = true
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -1168,10 +1170,11 @@ private fun PlaybackControls(
     onPrevious: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
-    compact: Boolean = false
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        Modifier.fillMaxWidth(),
+        modifier,
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
