@@ -626,7 +626,6 @@ class MainActivity : ComponentActivity() {
         queueTracks.clear()
         queueTracks.addAll(selectedTracks)
         currentTrack = selectedTracks.first()
-        player?.volume = 1f
         val controller = player ?: run { pendingTrack = selectedTracks.first(); return }
         controller.setMediaItems(selectedTracks.map(::mediaItemFor), 0, 0L)
         controller.prepare()
@@ -1413,7 +1412,7 @@ private fun SettingsScreen(
                     Icon(Icons.Default.Sync, null, tint = accent)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text("Crossfade", color = fg, fontWeight = FontWeight.Medium)
-                        Text("2-second overlapping transition • disabled during shuffle", color = muted, fontSize = 11.sp)
+                        Text("2-second overlapping transition • disabled in shuffle/repeat-one", color = muted, fontSize = 11.sp)
                     }
                     Switch(checked = fadeTransitionEnabled, onCheckedChange = onFadeTransitionChange)
                 }
