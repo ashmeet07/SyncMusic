@@ -139,7 +139,7 @@ class PlaybackService : MediaSessionService() {
             prepareNextItem()
             val remaining = player.duration - player.currentPosition
             val next = transitionPlayer
-            if (remaining in 1L..2_000L &&
+            if (remaining in 1_800L..2_000L &&
                 preparedNextIndex == nextIndex &&
                 next?.playbackState == Player.STATE_READY
             ) {
