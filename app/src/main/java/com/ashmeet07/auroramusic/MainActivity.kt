@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
+import android.media.audiofx.Visualizer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -94,6 +95,8 @@ class MainActivity : ComponentActivity() {
     private var repeatModeState by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     private var lyricLines by mutableStateOf<List<LyricLine>>(emptyList())
     private var plainLyrics by mutableStateOf("")
+    private var visualizerBars by mutableStateOf(List(28) { 0f })
+    private var audioVisualizer: Visualizer? = null
     private var permissionGranted by mutableStateOf(false)
     private var playbackSpeed by mutableStateOf(1f)
     private var appIconStyle by mutableStateOf("dark")
@@ -170,6 +173,55 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openVisualizer() {
+        if (player == null || player?.isPlaying != true) {
+            android.widget.Toast.makeText(this, "Start playing a song to use the visualizer", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startAudioVisualizer()
+        else visualizerPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun startAudioVisualizer() {
+        val sessionId = player?.audioSessionId ?: 0
+        if (sessionId == 0) {
+            android.widget.Toast.makeText(this, "Audio visualizer is unavailable for this playback session", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            audioVisualizer?.release()
+            val visualizer = Visualizer(sessionId)
+            visualizer.captureSize = Visualizer.getCaptureSizeRange()[1]
+            visualizer.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {
+                    val data = waveform ?: return
+                    val bars = List(28) { index ->
+                        val start = index * data.size / 28
+                        val end = ((index + 1) * data.size / 28).coerceAtMost(data.size)
+                        var total = 0.0
+                        for (sample in start until end) {
+                            val amplitude = (data[sample].toInt() and 0xFF) - 128
+                            total += amplitude.toDouble() * amplitude
+                        }
+                        if (end > start) (kotlin.math.sqrt(total / (end - start)) / 128.0).toFloat().coerceIn(0.04f, 1f) else 0.04f
+                    }
+                    mainHandler.post { visualizerBars = bars }
+                }
+                override fun onFftDataCapture(visualizer: Visualizer?, fft: ByteArray?, samplingRate: Int) = Unit
+            }, (Visualizer.getMaxCaptureRate() / 2).coerceAtLeast(1), true, false)
+            visualizer.enabled = true
+            audioVisualizer = visualizer
+        }.onFailure {
+            android.widget.Toast.makeText(this, "Live visualizer could not start on this device", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopAudioVisualizer() {
+        runCatching { audioVisualizer?.enabled = false; audioVisualizer?.release() }
+        audioVisualizer = null
+        visualizerBars = List(28) { 0f }
+    }
+
     private fun toggleLauncherIcon() {
         appIconStyle = if (appIconStyle == "dark") "teal" else "dark"
         getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("app_icon_style", appIconStyle).apply()
@@ -192,6 +244,11 @@ class MainActivity : ComponentActivity() {
             .putExtra(android.media.audiofx.AudioEffect.EXTRA_CONTENT_TYPE, android.media.audiofx.AudioEffect.CONTENT_TYPE_MUSIC)
         if (intent.resolveActivity(packageManager) != null) startActivity(intent)
         else android.widget.Toast.makeText(this, "No system equalizer is available on this device", android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private val visualizerPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startAudioVisualizer()
+        else android.widget.Toast.makeText(this, "Microphone permission is required for live audio visualization", android.widget.Toast.LENGTH_LONG).show()
     }
 
     private val permissionLauncher =
@@ -272,6 +329,9 @@ class MainActivity : ComponentActivity() {
                 playCount = playCount,
                 appIconStyle = appIconStyle,
                 onAppIconChange = { toggleLauncherIcon() },
+                visualizerBars = visualizerBars,
+                onVisualizer = { openVisualizer() },
+                onStopVisualizer = { stopAudioVisualizer() },
                 queueTracks = queueTracks,
                 currentPosition = currentPosition,
                 shuffleEnabled = shuffleEnabled,
@@ -453,6 +513,7 @@ class MainActivity : ComponentActivity() {
         scanJob?.cancel()
         lyricsJob?.cancel()
         mainHandler.removeCallbacks(progressTask)
+        stopAudioVisualizer()
         sleepTask?.let { mainHandler.removeCallbacks(it) }
         controllerFuture?.let { MediaController.releaseFuture(it) }
         player = null
@@ -478,6 +539,7 @@ private fun AuroraApp(
     onSleepTimer: (Long) -> Unit,
     playCount: Int,
     appIconStyle: String, onAppIconChange: () -> Unit,
+    visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     queueTracks: List<Track>, currentPosition: Long, shuffleEnabled: Boolean, repeatMode: Int,
     lyricLines: List<LyricLine>, plainLyrics: String,
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
@@ -542,7 +604,7 @@ private fun AuroraApp(
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
-                            appIconStyle, onAppIconChange,
+                            appIconStyle, onAppIconChange, visualizerBars, onVisualizer, onStopVisualizer,
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
                     }
@@ -1048,11 +1110,14 @@ private fun SettingsScreen(
     surface: Color, divider: Color, accent: Color,
     playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
     playCount: Int, appIconStyle: String, onAppIconChange: () -> Unit,
+    visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     selectedMusicFolder: String?, onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
 ) {
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
+    var showVisualizerDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(visualizerBars) { if (visualizerBars.any { it > 0f }) showVisualizerDialog = true }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
             Text("Settings", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -1069,7 +1134,7 @@ private fun SettingsScreen(
                 }
                 
                 SettingLine(Icons.Default.Apps, "App icon", "${if (appIconStyle == "dark") "Monochrome black" else "Aurora teal"} • Tap to switch", fg, muted, onAppIconChange)
-                SettingLine(Icons.Default.AutoAwesome, "Visualizer", "Audio-reactive visualization is not available yet", fg, muted)
+                SettingLine(Icons.Default.AutoAwesome, "Live visualizer", "Audio-reactive spectrum • Tap to open", fg, muted, onVisualizer)
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("PLAYBACK", surface, fg, muted) {
@@ -1091,6 +1156,20 @@ private fun SettingsScreen(
             Text("AURORA MUSIC  •  VERSION 0.2.0", color = muted, fontSize = 9.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
         }
+    }
+    if (showVisualizerDialog) {
+        AlertDialog(
+            onDismissRequest = { showVisualizerDialog = false; onStopVisualizer() },
+            title = { Text("Aurora live visualizer") },
+            text = {
+                Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+                    visualizerBars.forEach { level ->
+                        Box(Modifier.weight(1f).height((8f + level * 108f).dp).clip(RoundedCornerShape(4.dp)).background(accent))
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showVisualizerDialog = false; onStopVisualizer() }) { Text("Close") } }
+        )
     }
     if (showSpeedDialog) {
         AlertDialog(
