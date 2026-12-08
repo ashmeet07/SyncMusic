@@ -1386,6 +1386,7 @@ private fun SettingsScreen(
     var showTimerDialog by remember { mutableStateOf(false) }
     var showVisualizerDialog by remember { mutableStateOf(false) }
     var showEqualizerDialog by remember { mutableStateOf(false) }
+    var showStatsDialog by remember { mutableStateOf(false) }
     LaunchedEffect(visualizerBars) { if (visualizerBars.any { it > 0f }) showVisualizerDialog = true }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
@@ -1421,7 +1422,11 @@ private fun SettingsScreen(
                     if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
                     else android.widget.Toast.makeText(context, "Android sound settings are unavailable", android.widget.Toast.LENGTH_SHORT).show()
                 }
-                SettingLine(Icons.Default.SpatialAudio, "Dolby Atmos & head tracking", "Aurora does not decode Atmos; Android and certified devices manage these effects", fg, muted)
+                SettingLine(Icons.Default.SpatialAudio, "Dolby Atmos & head tracking", "Aurora does not decode Atmos; Android and certified devices manage these effects", fg, muted) {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
+                    if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
+                    else android.widget.Toast.makeText(context, "Device audio settings are unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                }
                 SettingLine(Icons.Default.HighQuality, "Lossless & Hi-Res audio", "Playback depends on source format and Android device decoders; no upsampling", fg, muted)
                 SettingLine(Icons.Default.Speed, "Playback speed", "${playbackSpeed}× • Tap to change", fg, muted) { showSpeedDialog = true }
                 SettingLine(Icons.Default.Bedtime, "Sleep timer", "Stop playback automatically • Tap to set", fg, muted) { showTimerDialog = true }
@@ -1430,7 +1435,7 @@ private fun SettingsScreen(
             SettingsGroup("LIBRARY & PRIVACY", surface, fg, muted) {
                 SettingLine(Icons.Default.Folder, "Music folders", selectedMusicFolder?.substringAfterLast(":") ?: "Choose a music folder", fg, muted, onChooseFolder)
                 SettingLine(Icons.Default.Lyrics, "Lyrics", "Choose a local lyrics file", fg, muted, onLyrics)
-                SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted)
+                SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted) { showStatsDialog = true }
                 SettingLine(Icons.Default.Backup, "Export backup", "Save favorites, playlists and settings", fg, muted, onBackup)
                 SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported Aurora backup", fg, muted, onRestore)
             }
@@ -1438,6 +1443,19 @@ private fun SettingsScreen(
             Text("AURORA MUSIC  •  VERSION 0.3.0", color = muted, fontSize = 9.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
         }
+    }
+    if (showStatsDialog) {
+        AlertDialog(
+            onDismissRequest = { showStatsDialog = false },
+            title = { Text("Listening statistics") },
+            text = {
+                Column {
+                    Text("$playCount play actions", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("This counter records track and playlist play actions on this device. It does not estimate listening time or stream counts.", color = muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStatsDialog = false }) { Text("Close") } }
+        )
     }
     if (showEqualizerDialog) {
         AlertDialog(
