@@ -665,8 +665,16 @@ class MainActivity : ComponentActivity() {
     private fun loadLyrics(uri: Uri) {
         lyricsJob?.cancel()
         lyricsJob = lifecycleScope.launch {
-            val content = withContext(Dispatchers.IO) {
-                contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val content = try {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                }
+            } catch (_: SecurityException) {
+                android.widget.Toast.makeText(this@MainActivity, "Permission to read this lyrics file was lost", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            } catch (_: java.io.IOException) {
+                android.widget.Toast.makeText(this@MainActivity, "Could not read this lyrics file", android.widget.Toast.LENGTH_LONG).show()
+                return@launch
             }
             val timestampPattern = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
             val parsed = content.lineSequence().flatMap { line ->
