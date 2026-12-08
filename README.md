@@ -61,4 +61,4 @@ GitHub Actions also builds the debug APK and uploads it as the `aurora-music-deb
 
 ## Release readiness
 
-This is an actively developed application. A successful debug build confirms compilation, not device-level correctness. Test the complete playback, permission, audio-effect, folder-picker and launcher-icon flows on the target Android phone before treating a release as production-ready. Use a separately managed signing key for release builds; never commit keystore files or passwords.
+This is an actively developed application. A successful debug build confirms compilation, not device-level correctness. Follow [TESTING.md](TESTING.md) to verify playback, crossfade, permissions, audio effects, folder-picker, backup/restore and launcher-icon flows on the target Android phone before treating a release as production-ready. Use a separately managed signing key for release builds; never commit keystore files or passwords.
