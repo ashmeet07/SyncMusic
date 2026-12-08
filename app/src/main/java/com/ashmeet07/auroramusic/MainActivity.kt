@@ -1,6 +1,7 @@
 package com.ashmeet07.auroramusic
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.ContentUris
 import android.content.pm.PackageManager
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -65,6 +69,7 @@ data class Track(
 )
 
 private enum class LibraryView { ALL, FAVORITES, PLAYLISTS, QUEUE }
+private enum class ThemePreference { SYSTEM, LIGHT, DARK }
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: ExoPlayer
@@ -72,6 +77,8 @@ class MainActivity : ComponentActivity() {
     private val queuedTracks = mutableStateListOf<Track>()
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
+    private var shuffleEnabled by mutableStateOf(false)
+    private var repeatMode by mutableIntStateOf(C.REPEAT_MODE_OFF)
     private var permissionGranted by mutableStateOf(false)
 
     private val permissionLauncher =
@@ -95,6 +102,14 @@ class MainActivity : ComponentActivity() {
                 isPlaying = isPlayingNow
             }
 
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                shuffleEnabled = shuffleModeEnabled
+            }
+
+            override fun onRepeatModeChanged(repeatModeNow: Int) {
+                repeatMode = repeatModeNow
+            }
+
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val playingUri = mediaItem?.localConfiguration?.uri
                 tracks.firstOrNull { it.uri == playingUri }?.let { currentTrack = it }
@@ -107,6 +122,20 @@ class MainActivity : ComponentActivity() {
                 queuedTracks = queuedTracks,
                 currentTrack = currentTrack,
                 isPlaying = isPlaying,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+                onToggleShuffle = {
+                    shuffleEnabled = !shuffleEnabled
+                    player.shuffleModeEnabled = shuffleEnabled
+                },
+                onCycleRepeat = {
+                    repeatMode = when (repeatMode) {
+                        C.REPEAT_MODE_OFF -> C.REPEAT_MODE_ALL
+                        C.REPEAT_MODE_ALL -> C.REPEAT_MODE_ONE
+                        else -> C.REPEAT_MODE_OFF
+                    }
+                    player.repeatMode = repeatMode
+                },
                 onScan = { requestOrScan() },
                 onPlay = { playTrack(it) },
                 onQueue = { track -> if (queuedTracks.none { it.id == track.id }) queuedTracks.add(track) },
@@ -174,7 +203,15 @@ class MainActivity : ComponentActivity() {
 
     private fun playTrack(track: Track) {
         currentTrack = track
-        player.setMediaItem(MediaItem.fromUri(track.uri))
+        val startIndex = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        val libraryItems = tracks.map { MediaItem.fromUri(it.uri) }
+        if (libraryItems.isNotEmpty()) {
+            player.setMediaItems(libraryItems, startIndex, 0L)
+        } else {
+            player.setMediaItem(MediaItem.fromUri(track.uri))
+        }
+        player.shuffleModeEnabled = shuffleEnabled
+        player.repeatMode = repeatMode
         player.prepare()
         player.play()
         isPlaying = true
@@ -191,13 +228,19 @@ class MainActivity : ComponentActivity() {
             playTrack(next)
             return
         }
-        val index = tracks.indexOfFirst { it.id == currentTrack?.id }
-        if (tracks.isNotEmpty()) playTrack(tracks[(index + 1).mod(tracks.size)])
+        if (player.mediaItemCount > 0 && player.hasNextMediaItem()) {
+            player.seekToNextMediaItem()
+        } else if (tracks.isNotEmpty() && repeatMode == C.REPEAT_MODE_OFF) {
+            player.seekTo(0, 0L)
+        }
     }
 
     private fun playPrevious() {
-        val index = tracks.indexOfFirst { it.id == currentTrack?.id }
-        if (tracks.isNotEmpty()) playTrack(tracks[(index - 1).mod(tracks.size)])
+        if (player.mediaItemCount > 0 && player.hasPreviousMediaItem()) {
+            player.seekToPreviousMediaItem()
+        } else if (tracks.isNotEmpty()) {
+            player.seekTo(0, 0L)
+        }
     }
 
     override fun onDestroy() {
@@ -212,6 +255,10 @@ private fun SyncMusicApp(
     queuedTracks: List<Track>,
     currentTrack: Track?,
     isPlaying: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
     onScan: () -> Unit,
     onPlay: (Track) -> Unit,
     onQueue: (Track) -> Unit,
@@ -232,7 +279,20 @@ private fun SyncMusicApp(
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
     val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
+    var themePreference by remember(preferences) {
+        mutableStateOf(runCatching { ThemePreference.valueOf(preferences.getString("theme_mode", "SYSTEM") ?: "SYSTEM") }.getOrDefault(ThemePreference.SYSTEM))
+    }
+    val darkTheme = when (themePreference) {
+        ThemePreference.SYSTEM -> systemDark
+        ThemePreference.LIGHT -> false
+        ThemePreference.DARK -> true
+    }
+    val Ink = if (darkTheme) Color(0xFF080B10) else Color(0xFFF5F8FC)
+    val RaisedInk = if (darkTheme) Color(0xFF111821) else Color(0xFFFFFFFF)
+    val MainText = if (darkTheme) Color(0xFFF3F8FC) else Color(0xFF111923)
+    val MutedText = if (darkTheme) Color(0xFF8997A6) else Color(0xFF657382)
     val likedIds = remember(preferences) {
         mutableStateListOf<Long>().apply {
             addAll(preferences.getStringSet("favorites", mutableSetOf()).orEmpty().mapNotNull { it.toLongOrNull() })
@@ -273,15 +333,25 @@ private fun SyncMusicApp(
         queuedTracks.filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
     } else orderedTracks
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = ElectricBlue,
-        secondary = BrightCyan,
-        tertiary = NeonGreen,
-        background = Ink,
-        surface = RaisedInk,
-        onBackground = MainText,
-        onSurface = MainText
-    )) {
+    val scheme = if (darkTheme) darkColorScheme(
+        primary = ElectricBlue, secondary = BrightCyan, tertiary = NeonGreen,
+        background = Ink, surface = RaisedInk, onBackground = MainText, onSurface = MainText
+    ) else lightColorScheme(
+        primary = Color(0xFF007ACB), secondary = Color(0xFF008C9B), tertiary = Color(0xFF008A55),
+        background = Ink, surface = RaisedInk, onBackground = MainText, onSurface = MainText
+    )
+    SideEffect {
+        val window = (context as? Activity)?.window
+        window?.let {
+            WindowInsetsControllerCompat(it, it.decorView).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+            it.statusBarColor = android.graphics.Color.TRANSPARENT
+            it.navigationBarColor = android.graphics.Color.TRANSPARENT
+        }
+    }
+    MaterialTheme(colorScheme = scheme) {
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
@@ -477,7 +547,11 @@ private fun SyncMusicApp(
                         isPlaying = isPlaying,
                         onToggle = onToggle,
                         onNext = onNext,
-                        onPrevious = onPrevious
+                        onPrevious = onPrevious,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        onToggleShuffle = onToggleShuffle,
+                        onCycleRepeat = onCycleRepeat
                     )
                 }
             }
@@ -596,8 +670,24 @@ private fun SyncMusicApp(
             title = { Text("Settings", color = MainText, fontWeight = FontWeight.Bold) },
             text = {
                 Column {
+                    Text("Appearance", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemePreference.values().forEach { option ->
+                            val selected = themePreference == option
+                            TextButton(
+                                onClick = {
+                                    themePreference = option
+                                    preferences.edit().putString("theme_mode", option.name).apply()
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.textButtonColors(contentColor = if (selected) ElectricBlue else MutedText)
+                            ) { Text(option.name.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 11.sp) }
+                        }
+                    }
                     SettingSwitch("Show track duration", showDuration, { showDuration = it })
                     SettingSwitch("Sort songs alphabetically", sortByTitle, { sortByTitle = it })
+                    SettingSwitch("Shuffle playback", shuffleEnabled, onToggleShuffle)
+                    Text("Repeat mode: ${when (repeatMode) { C.REPEAT_MODE_ALL -> "All"; C.REPEAT_MODE_ONE -> "One"; else -> "Off" }}", color = MutedText, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCycleRepeat).padding(vertical = 8.dp))
                     Row(
                         Modifier.fillMaxWidth().clickable { onScan() }.padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -859,7 +949,11 @@ private fun PlayerBar(
     isPlaying: Boolean,
     onToggle: () -> Unit,
     onNext: () -> Unit,
-    onPrevious: () -> Unit
+    onPrevious: () -> Unit,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
@@ -881,6 +975,9 @@ private fun PlayerBar(
             Text(track.artist, color = MutedText, fontSize = 10.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        IconButton(onClick = onToggleShuffle, modifier = Modifier.size(30.dp)) {
+            Icon(Icons.Filled.Shuffle, contentDescription = "Toggle shuffle", tint = if (shuffleEnabled) NeonGreen else MutedText, modifier = Modifier.size(18.dp))
+        }
         IconButton(onClick = onPrevious, modifier = Modifier.size(34.dp)) {
             Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", tint = MainText)
         }
@@ -893,6 +990,14 @@ private fun PlayerBar(
         }
         IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
             Icon(Icons.Filled.SkipNext, contentDescription = "Next", tint = MainText)
+        }
+        IconButton(onClick = onCycleRepeat, modifier = Modifier.size(30.dp)) {
+            Icon(
+                if (repeatMode == C.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                contentDescription = "Repeat ${when (repeatMode) { C.REPEAT_MODE_ALL -> "all"; C.REPEAT_MODE_ONE -> "one"; else -> "off" }}",
+                tint = if (repeatMode == C.REPEAT_MODE_OFF) MutedText else BrightCyan,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }
