@@ -17,7 +17,7 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 - Play/pause, next/previous, seeking, queue reorder/removal, shuffle, repeat and playback speed.
 - Mini-player and full-screen player.
 - Sleep timer, audio-focus handling and automatic pause when headphones are disconnected.
-- Optional 2-second overlapping crossfade using a secondary Media3 player, with equal-power volume ramps and a short decoder handoff. It is disabled during shuffle and repeat-one modes and falls back to normal playlist transitions if the next decoder is not ready.
+- Optional speed-aware 2-second overlapping crossfade using a secondary Media3 player, with equal-power volume ramps and a short decoder handoff. It is disabled during shuffle and repeat-one modes and falls back to normal playlist transitions if the next decoder is not ready.
 
 ### Audio and visual experience
 - Pure-black AMOLED dark theme and pure-white light theme, plus Aurora teal/blue/violet accents.
