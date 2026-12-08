@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
     private var permissionGranted by mutableStateOf(false)
     private var playbackSpeed by mutableStateOf(1f)
     private var appIconStyle by mutableStateOf("dark")
+    private var spatialAudioStatus by mutableStateOf("Checking device support…")
     private var playCount by mutableStateOf(0)
     private var selectedMusicFolder by mutableStateOf<String?>(null)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -189,8 +190,8 @@ class MainActivity : ComponentActivity() {
                     .putString("app_icon_style", appIconStyle)
                     .putBoolean("fade_transition", fadeTransitionEnabled)
                     .putString("eq_levels", backup.optString("eqLevels", ""))
-                    .putString("lyrics_uri", backup.optString("lyricsUri", ""))
-                    .putString("music_folder", backup.optString("musicFolder", ""))
+                    .putString("lyrics_uri", backup.optString("lyricsUri", "").takeIf { it.isNotBlank() })
+                    .putString("music_folder", backup.optString("musicFolder", "").takeIf { it.isNotBlank() })
                     .apply()
                 applyLauncherIcon(appIconStyle)
                 android.widget.Toast.makeText(this, "Aurora backup restored", android.widget.Toast.LENGTH_SHORT).show()
@@ -273,6 +274,19 @@ class MainActivity : ComponentActivity() {
         runCatching { audioVisualizer?.enabled = false; audioVisualizer?.release() }
         audioVisualizer = null
         visualizerBars = List(28) { 0f }
+    }
+
+    private fun readSpatialAudioStatus(): String {
+        if (Build.VERSION.SDK_INT < 32) return "Requires Android 12L or newer"
+        return runCatching {
+            val manager = getSystemService(android.media.AudioManager::class.java)
+            val spatializer = manager.spatializer
+            when {
+                !spatializer.isAvailable -> "Not available on this device or output route"
+                spatializer.isEnabled -> "Android spatial audio is enabled"
+                else -> "Supported • enable in Android sound settings"
+            }
+        }.getOrElse { "Spatial audio status unavailable" }
     }
 
     private fun toggleLauncherIcon() {
@@ -377,6 +391,7 @@ class MainActivity : ComponentActivity() {
         playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
         fadeTransitionEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE).getBoolean("fade_transition", false)
         appIconStyle = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("app_icon_style", "dark") ?: "dark"
+        spatialAudioStatus = readSpatialAudioStatus()
         applyLauncherIcon(appIconStyle)
         playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
         selectedMusicFolder = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("music_folder", null)
@@ -424,6 +439,7 @@ class MainActivity : ComponentActivity() {
                 playCount = playCount,
                 appIconStyle = appIconStyle,
                 onAppIconChange = { toggleLauncherIcon() },
+                spatialAudioStatus = spatialAudioStatus,
                 visualizerBars = visualizerBars,
                 onVisualizer = { openVisualizer() },
                 onStopVisualizer = { stopAudioVisualizer() },
@@ -666,7 +682,7 @@ private fun AuroraApp(
     onSpeedChange: (Float) -> Unit,
     onSleepTimer: (Long) -> Unit,
     playCount: Int,
-    appIconStyle: String, onAppIconChange: () -> Unit,
+    appIconStyle: String, onAppIconChange: () -> Unit, spatialAudioStatus: String,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
@@ -735,7 +751,7 @@ private fun AuroraApp(
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
-                            appIconStyle, onAppIconChange, visualizerBars, onVisualizer, onStopVisualizer,
+                            appIconStyle, onAppIconChange, spatialAudioStatus, visualizerBars, onVisualizer, onStopVisualizer,
                             fadeTransitionEnabled, onFadeTransitionChange,
                             eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange,
                             selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
@@ -1262,7 +1278,7 @@ private fun SettingsScreen(
     dark: Boolean, onDark: (Boolean) -> Unit, fg: Color, muted: Color,
     surface: Color, divider: Color, accent: Color,
     playbackSpeed: Float, onSpeedChange: (Float) -> Unit, onSleepTimer: (Long) -> Unit,
-    playCount: Int, appIconStyle: String, onAppIconChange: () -> Unit,
+    playCount: Int, appIconStyle: String, onAppIconChange: () -> Unit, spatialAudioStatus: String,
     visualizerBars: List<Float>, onVisualizer: () -> Unit, onStopVisualizer: () -> Unit,
     fadeTransitionEnabled: Boolean, onFadeTransitionChange: (Boolean) -> Unit,
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
@@ -1305,7 +1321,7 @@ private fun SettingsScreen(
                     }
                     Switch(checked = fadeTransitionEnabled, onCheckedChange = onFadeTransitionChange)
                 }
-                SettingLine(Icons.Default.SpatialAudio, "Spatial audio", "Open Android sound settings • device dependent", fg, muted) {
+                SettingLine(Icons.Default.SpatialAudio, "Spatial audio", spatialAudioStatus, fg, muted) {
                     val intent = android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
                     if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
                 }
