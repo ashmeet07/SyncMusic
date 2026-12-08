@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 isPlaying = isPlaying,
                 onScan = { requestOrScan() },
                 onPlay = { playTrack(it) },
-                onQueue = { track -> queuedTracks.add(track) },
+                onQueue = { track -> if (queuedTracks.none { it.id == track.id }) queuedTracks.add(track) },
                 onRemoveFromQueue = { track -> queuedTracks.remove(track) },
                 onToggle = { togglePlayback() },
                 onNext = { playNext() },
@@ -602,8 +602,8 @@ private fun SyncMusicApp(
                         placeholder = { Text("New playlist name") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BrightCyan,
-                            unfocusedBorderColor = MutedText,
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
                             focusedTextColor = MainText,
                             unfocusedTextColor = MainText
                         )
@@ -647,8 +647,8 @@ private fun SyncMusicApp(
                     placeholder = { Text("Playlist name") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrightCyan,
-                        unfocusedBorderColor = MutedText,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent,
                         focusedTextColor = MainText,
                         unfocusedTextColor = MainText
                     )
