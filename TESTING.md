@@ -1,4 +1,4 @@
-# SyncMusic device QA checklist
+# Music Player device QA checklist
 
 Run this checklist on the target Android phone after installing `MusicPlayer.apk`. CI compilation is not a substitute for real audio-device testing.
 
@@ -9,7 +9,7 @@ Run this checklist on the target Android phone after installing `MusicPlayer.apk
 - [ ] Check the Preview tab's listening card with playback active and idle.
 - [ ] Verify the mini-player, queue shortcut, bottom navigation and settings rows are easy to reach and tap.
 - [ ] Rotate the device and test portrait/landscape, gesture navigation, display cutouts and keyboard visibility.
-- [ ] Confirm the launcher displays one SyncMusic icon and the app label is SyncMusic.
+- [ ] Confirm the launcher displays a generic music-note icon and the app label is Music Player.
 
 ## Library and playlists
 - [ ] Search by title, artist and album; clear search.
