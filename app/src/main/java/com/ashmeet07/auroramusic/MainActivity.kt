@@ -1237,13 +1237,14 @@ private fun PlaylistsScreen(
                 TextButton(onClick = {
                     val name = playlistName.trim()
                     if (name.isNotEmpty()) {
-                        val existingIndex = playlists.indexOfFirst { it.name.equals(name, true) }
-                        playlists = if (existingIndex >= 0) playlists.toMutableList().also {
-                            it[existingIndex] = MusicPlaylist(name, selectedIds.toList())
-                        } else playlists + MusicPlaylist(name, selectedIds.toList())
-                        savePlaylists(context, playlists)
-                        editingPlaylist = null
-                        showCreate = false
+                        val originalName = editingPlaylist?.name
+                        val withoutOriginal = if (originalName != null) playlists.filterNot { it.name == originalName } else playlists
+                        if (withoutOriginal.none { it.name.equals(name, true) }) {
+                            playlists = withoutOriginal + MusicPlaylist(name, selectedIds.toList())
+                            savePlaylists(context, playlists)
+                            editingPlaylist = null
+                            showCreate = false
+                        }
                     }
                 }, enabled = playlistName.isNotBlank()) { Text(if (editingPlaylist == null) "Create" else "Save") }
             },
