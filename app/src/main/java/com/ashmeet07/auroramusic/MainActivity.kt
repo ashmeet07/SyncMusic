@@ -119,7 +119,6 @@ class MainActivity : ComponentActivity() {
     private var playCount by mutableStateOf(0)
     private var selectedMusicFolder by mutableStateOf<String?>(null)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var sleepTask: Runnable? = null
     private var scanJob: Job? = null
     private var lyricsJob: Job? = null
     private val progressTask = object : Runnable {
@@ -465,12 +464,9 @@ class MainActivity : ComponentActivity() {
                 onBackup = { backupPicker.launch("aurora-backup.json") },
                 onRestore = { restorePicker.launch(arrayOf("application/json", "text/*")) },
                 onSleepTimer = { minutes ->
-                    sleepTask?.let { mainHandler.removeCallbacks(it) }
-                    if (minutes > 0) {
-                        val task = Runnable { player?.pause(); isPlaying = false }
-                        sleepTask = task
-                        mainHandler.postDelayed(task, minutes * 60_000L)
-                    }
+                    val deadline = if (minutes > 0) SystemClock.elapsedRealtime() + minutes * 60_000L else 0L
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
+                        .putLong("sleep_timer_deadline", deadline).apply()
                 }
             )
         }
@@ -712,7 +708,6 @@ class MainActivity : ComponentActivity() {
         stopAudioVisualizer()
         runCatching { equalizer?.release() }
         equalizer = null
-        sleepTask?.let { mainHandler.removeCallbacks(it) }
         controllerFuture?.let { MediaController.releaseFuture(it) }
         player = null
         super.onDestroy()
