@@ -1,11 +1,14 @@
 package com.ashmeet07.auroramusic
 
+import android.media.AudioManager
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
+@UnstableApi
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
 
@@ -18,6 +21,12 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this).build().apply {
             setAudioAttributes(audioAttributes, true)
             setHandleAudioBecomingNoisy(true)
+            val sessionId = AudioManager.generateAudioSessionId()
+            if (sessionId != AudioManager.ERROR) {
+                setAudioSessionId(sessionId)
+                getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
+                    .putInt("audio_session_id", sessionId).apply()
+            }
         }
         mediaSession = MediaSession.Builder(this, player).build()
     }
