@@ -31,6 +31,7 @@ class PlaybackService : MediaSessionService() {
     private var preparedNextUri: android.net.Uri? = null
     private var crossfadeNextIndex = C.INDEX_UNSET
     private var crossfadeStartedAt = 0L
+    private var crossfadeDurationMs = 2_000L
     private var crossfadeActive = false
     private var handoffActive = false
     private var handoffRunnable: Runnable? = null
@@ -206,6 +207,8 @@ class PlaybackService : MediaSessionService() {
             secondary.volume = 0f
             secondary.play()
             crossfadeNextIndex = nextIndex
+            val speed = primaryPlayer?.playbackParameters?.speed ?: 1f
+            crossfadeDurationMs = (2_000f / speed.coerceAtLeast(0.1f)).toLong().coerceAtLeast(250L)
             crossfadeStartedAt = SystemClock.elapsedRealtime()
             crossfadeActive = true
         }.onFailure {
