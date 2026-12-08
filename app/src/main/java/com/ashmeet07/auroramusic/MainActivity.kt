@@ -74,6 +74,20 @@ private val AuroraViolet = Color(0xFF9B7BFA)
 data class MusicPlaylist(val name: String, val trackIds: List<Long>)
 data class LyricLine(val timeMs: Long, val text: String)
 
+internal fun parseLrc(content: String): List<LyricLine> {
+    val timestampPattern = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
+    return content.lineSequence().flatMap { line ->
+        val matches = timestampPattern.findAll(line).toList()
+        val lyricText = timestampPattern.replace(line, "").trim()
+        matches.asSequence().map { match ->
+            val minutes = match.groupValues[1].toLongOrNull() ?: 0L
+            val seconds = match.groupValues[2].toLongOrNull() ?: 0L
+            val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
+            LyricLine((minutes * 60L + seconds) * 1000L + fraction, lyricText)
+        }
+    }.filter { it.text.isNotBlank() }.sortedBy { it.timeMs }.toList()
+}
+
 data class Track(
     val id: Long,
     val title: String,
@@ -730,17 +744,7 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this@MainActivity, "Could not read this lyrics file", android.widget.Toast.LENGTH_LONG).show()
                 return@launch
             }
-            val timestampPattern = Regex("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?]")
-            val parsed = content.lineSequence().flatMap { line ->
-                val matches = timestampPattern.findAll(line).toList()
-                val lyricText = timestampPattern.replace(line, "").trim()
-                matches.asSequence().map { match ->
-                    val minutes = match.groupValues[1].toLongOrNull() ?: 0L
-                    val seconds = match.groupValues[2].toLongOrNull() ?: 0L
-                    val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-                    LyricLine((minutes * 60L + seconds) * 1000L + fraction, lyricText)
-                }
-            }.filter { it.text.isNotBlank() }.sortedBy { it.timeMs }.toList()
+            val parsed = parseLrc(content)
             lyricLines = parsed
             plainLyrics = if (parsed.isEmpty()) content else ""
             android.widget.Toast.makeText(this@MainActivity, if (parsed.isEmpty()) "Lyrics loaded" else "Synced lyrics loaded", android.widget.Toast.LENGTH_SHORT).show()
