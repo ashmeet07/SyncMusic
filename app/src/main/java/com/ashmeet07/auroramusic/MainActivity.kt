@@ -802,7 +802,7 @@ private fun AuroraApp(
         background = bg, surface = surface, primary = Color.Black,
         onBackground = foreground, onSurface = foreground
     )) {
-        Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = bg) {
+        Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(), color = bg) {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Header(
