@@ -1,19 +1,21 @@
-# Aurora Music device QA checklist
+# SyncMusic device QA checklist
 
-Run this checklist on the target Android phone after installing the debug APK. CI compilation is not a substitute for real audio-device testing.
+Run this checklist on the target Android phone after installing `SyncMusic.apk`. CI compilation is not a substitute for real audio-device testing.
 
 ## First launch and layout
 - [ ] Grant audio/media permission and verify the library populates.
 - [ ] Verify the black theme is truly black and the light theme is white.
-- [ ] Toggle theme from both the header and Settings; check status/navigation bar icon contrast.
-- [ ] Rotate the device and test portrait/landscape, gesture navigation and display cutouts.
-- [ ] Switch launcher icon styles and confirm exactly one Aurora icon remains in the launcher.
+- [ ] Toggle theme from the header and Settings; check status/navigation bar icon contrast.
+- [ ] Check the Preview tab's listening card with playback active and idle.
+- [ ] Verify the mini-player, queue shortcut, bottom navigation and settings rows are easy to reach and tap.
+- [ ] Rotate the device and test portrait/landscape, gesture navigation, display cutouts and keyboard visibility.
+- [ ] Confirm the launcher displays one SyncMusic icon and the app label is SyncMusic.
 
 ## Library and playlists
 - [ ] Search by title, artist and album; clear search.
-- [ ] Open All and Favorites; toggle favorites from Home, Search and Library.
+- [ ] Open All and Favorites; toggle favorites from Preview, Search and Library.
 - [ ] Open Albums, Artists and Folders groups; enter a group, play one track and play the whole group.
-- [ ] Choose a music folder and confirm the library filters to it after rescan.
+- [ ] Choose a music folder and confirm the library filters to it after rescan; clear the filter.
 - [ ] Create, rename, edit, play and delete a playlist; add and remove songs.
 - [ ] Edit title/artist/album in the full player and confirm the display and MediaSession metadata update. Confirm original file tags remain unchanged.
 
@@ -44,4 +46,4 @@ Run this checklist on the target Android phone after installing the debug APK. C
 - [ ] Test with a large library and monitor scroll/search responsiveness.
 - [ ] Reopen the app while audio is already playing; verify current track, queue and progress restore.
 - [ ] Background the app for several minutes and verify playback and controls remain stable.
-- [ ] Repeat theme, icon, folder, equalizer, visualizer and crossfade changes without crashes.
+- [ ] Repeat theme, folder, equalizer, visualizer and crossfade changes without crashes.
