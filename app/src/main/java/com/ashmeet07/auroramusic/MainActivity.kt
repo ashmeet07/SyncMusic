@@ -21,7 +21,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -364,7 +362,7 @@ class MainActivity : ComponentActivity() {
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         val uri = mediaItem?.localConfiguration?.uri ?: return
                         currentTrack = queueTracks.firstOrNull { it.uri == uri } ?: tracks.firstOrNull { it.uri == uri }
-                        currentPosition = 0L
+                        currentPosition = player?.currentPosition ?: 0L
                     }
                 })
                 pendingTrack?.let { playTrack(it, resetQueue = false) }
