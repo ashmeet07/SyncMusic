@@ -211,18 +211,18 @@ private fun SyncMusicApp(
     val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
     val likedIds = remember(preferences) {
         mutableStateListOf<Long>().apply {
-            addAll(preferences.getStringSet("favorites", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() })
+            addAll(preferences.getStringSet("favorites", mutableSetOf()).orEmpty().mapNotNull { it.toLongOrNull() })
         }
     }
     val playlistNames = remember(preferences) {
         mutableStateListOf<String>().apply {
-            addAll(preferences.getStringSet("playlist_names", emptySet()).orEmpty().sorted())
+            addAll(preferences.getStringSet("playlist_names", mutableSetOf()).orEmpty().sorted())
         }
     }
     val playlistContents = remember(preferences) {
         mutableStateMapOf<String, List<Long>>().apply {
             playlistNames.forEach { name ->
-                this[name] = preferences.getStringSet("playlist_$name", emptySet()).orEmpty()
+                this[name] = preferences.getStringSet("playlist_$name", mutableSetOf()).orEmpty()
                     .mapNotNull { it.toLongOrNull() }
             }
         }
