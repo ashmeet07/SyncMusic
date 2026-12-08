@@ -880,7 +880,7 @@ private fun AuroraApp(
                             tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
                             foreground, secondary, divider, onPlay, onFavorite, onPlayPlaylist, onPlayInList
                         )
-                        Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay, onPlayPlaylist, onPlayInList)
+                        Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlayPlaylist, onPlayInList)
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
@@ -1378,15 +1378,17 @@ private fun LibraryScreen(
 @Composable
 private fun PlaylistsScreen(
     tracks: List<Track>, fg: Color, muted: Color, surface: Color,
-    onPlay: (Track) -> Unit, onPlayPlaylist: (List<Track>) -> Unit,
+    onPlayPlaylist: (List<Track>) -> Unit,
     onPlayInList: (List<Track>, Track) -> Unit
 ) {
     val context = LocalContext.current
     var playlists by remember { mutableStateOf(readPlaylists(context)) }
+    var expandedPlaylists by remember { mutableStateOf(setOf<String>()) }
     var showCreate by remember { mutableStateOf(false) }
     var editingPlaylist by remember { mutableStateOf<MusicPlaylist?>(null) }
     var playlistName by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    val trackMap = remember(tracks.toList()) { tracks.associateBy { it.id } }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text("Playlists", color = fg, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -1394,7 +1396,9 @@ private fun PlaylistsScreen(
         Spacer(Modifier.height(18.dp))
         Surface(color = surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable {
             editingPlaylist = null
-            playlistName = ""; selectedIds = emptySet(); showCreate = true
+            playlistName = ""
+            selectedIds = emptySet()
+            showCreate = true
         }) {
             Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Add, null, tint = fg, modifier = Modifier.size(26.dp))
@@ -1409,28 +1413,55 @@ private fun PlaylistsScreen(
             Text("No playlists yet. Create one and add your favourite tracks.", color = muted, fontSize = 13.sp)
         } else {
             LazyColumn {
-                items(playlists, key = { it.name }) { playlist ->
-                    val songs = playlist.trackIds.mapNotNull { id -> tracks.find { it.id == id } }
-                    Surface(color = surface, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                        Column(Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                playlists.forEach { playlist ->
+                    val songs = playlist.trackIds.mapNotNull(trackMap::get)
+                    item(key = "playlist:${playlist.name}") {
+                        Surface(
+                            color = surface,
+                            shape = RoundedCornerShape(15.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    expandedPlaylists = if (playlist.name in expandedPlaylists) {
+                                        expandedPlaylists - playlist.name
+                                    } else {
+                                        expandedPlaylists + playlist.name
+                                    }
+                                }.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(Icons.Default.QueueMusic, null, tint = fg, modifier = Modifier.size(25.dp))
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(playlist.name, color = fg, fontWeight = FontWeight.SemiBold)
                                     Text("${songs.size} songs", color = muted, fontSize = 11.sp)
                                 }
-                                IconButton(onClick = { editingPlaylist = playlist; playlistName = playlist.name; selectedIds = playlist.trackIds.toSet(); showCreate = true }) {
-                                    Icon(Icons.Default.Edit, "Edit playlist", tint = muted)
-                                }
+                                IconButton(onClick = {
+                                    editingPlaylist = playlist
+                                    playlistName = playlist.name
+                                    selectedIds = playlist.trackIds.toSet()
+                                    showCreate = true
+                                }) { Icon(Icons.Default.Edit, "Edit playlist", tint = muted) }
                                 IconButton(onClick = { onPlayPlaylist(songs) }, enabled = songs.isNotEmpty()) {
                                     Icon(Icons.Default.PlayArrow, "Play playlist", tint = fg)
                                 }
                                 IconButton(onClick = {
                                     playlists = playlists.filterNot { it.name == playlist.name }
+                                    expandedPlaylists = expandedPlaylists - playlist.name
                                     savePlaylists(context, playlists)
                                 }) { Icon(Icons.Default.DeleteOutline, "Delete playlist", tint = muted) }
+                                Icon(
+                                    if (playlist.name in expandedPlaylists) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    if (playlist.name in expandedPlaylists) "Collapse playlist" else "Expand playlist",
+                                    tint = muted
+                                )
+                                Spacer(Modifier.width(8.dp))
                             }
-                            songs.forEach { track ->
+                        }
+                    }
+                    if (playlist.name in expandedPlaylists) {
+                        items(songs, key = { track -> "track:${playlist.name}:${track.id}" }) { track ->
+                            Box(Modifier.padding(start = 12.dp, end = 4.dp)) {
                                 TrackRow(track, false, fg, muted, Color.Transparent, { onPlayInList(songs, track) }, {
                                     IconButton(onClick = {
                                         playlists = playlists.map { item ->
@@ -1483,6 +1514,7 @@ private fun PlaylistsScreen(
                         if (withoutOriginal.none { it.name.equals(name, true) }) {
                             playlists = withoutOriginal + MusicPlaylist(name, selectedIds.toList())
                             savePlaylists(context, playlists)
+                            expandedPlaylists = expandedPlaylists + name
                             editingPlaylist = null
                             showCreate = false
                         }
