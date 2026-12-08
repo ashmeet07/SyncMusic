@@ -380,6 +380,7 @@ class MainActivity : ComponentActivity() {
         spatialAudioStatus = readSpatialAudioStatus()
         applyLauncherIcon(appIconStyle)
         playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
+        eqEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE).getBoolean("eq_enabled", false)
         selectedMusicFolder = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("music_folder", null)
         getSharedPreferences("aurora_library", MODE_PRIVATE).getString("lyrics_uri", null)?.let { saved -> runCatching { loadLyrics(Uri.parse(saved)) } }
         favoriteIds.addAll(getSharedPreferences("aurora_library", MODE_PRIVATE).getStringSet("favorites", emptySet())?.mapNotNull { it.toLongOrNull() } ?: emptyList())
