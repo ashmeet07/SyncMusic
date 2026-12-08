@@ -220,29 +220,52 @@ class PlaybackService : MediaSessionService() {
             player.prepare()
             player.volume = 0f
             player.play()
-            val startedAt = SystemClock.elapsedRealtime()
-            val handoff = object : Runnable {
-                override fun run() {
-                    val fraction = ((SystemClock.elapsedRealtime() - startedAt) / 250f).coerceIn(0f, 1f)
-                    player.volume = fraction
-                    secondary.volume = 1f - fraction
-                    if (fraction < 1f) {
-                        handler.postDelayed(this, 20L)
-                    } else {
-                        secondary.pause()
-                        secondary.clearMediaItems()
-                        secondary.volume = 0f
-                        crossfadeActive = false
-                        handoffActive = false
-                        preparedNextIndex = C.INDEX_UNSET
-                        preparedNextUri = null
-                        crossfadeNextIndex = C.INDEX_UNSET
-                        player.volume = 1f
-                        prepareNextItem()
+            val startHandoff = {
+                val startedAt = SystemClock.elapsedRealtime()
+                val handoff = object : Runnable {
+                    override fun run() {
+                        val fraction = ((SystemClock.elapsedRealtime() - startedAt) / 250f).coerceIn(0f, 1f)
+                        player.volume = fraction
+                        secondary.volume = 1f - fraction
+                        if (fraction < 1f) {
+                            handler.postDelayed(this, 20L)
+                        } else {
+                            secondary.pause()
+                            secondary.clearMediaItems()
+                            secondary.volume = 0f
+                            crossfadeActive = false
+                            handoffActive = false
+                            preparedNextIndex = C.INDEX_UNSET
+                            preparedNextUri = null
+                            crossfadeNextIndex = C.INDEX_UNSET
+                            player.volume = 1f
+                            prepareNextItem()
+                        }
                     }
                 }
+                handler.post(handoff)
             }
-            handler.post(handoff)
+            if (player.playbackState == Player.STATE_READY) {
+                startHandoff()
+            } else {
+                val readyListener = object : Player.Listener {
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            player.removeListener(this)
+                            startHandoff()
+                        }
+                    }
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        player.removeListener(this)
+                        handoffActive = false
+                        cancelCrossfade()
+                        player.setPauseAtEndOfMediaItems(false)
+                        player.seekToNextMediaItem()
+                        player.play()
+                    }
+                }
+                player.addListener(readyListener)
+            }
         }.onFailure {
             handoffActive = false
             cancelCrossfade()
