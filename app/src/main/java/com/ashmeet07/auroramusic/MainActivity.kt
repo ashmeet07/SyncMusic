@@ -124,7 +124,8 @@ class MainActivity : ComponentActivity() {
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
     private var fadeTransitionEnabled by mutableStateOf(false)
-    private var currentPosition by mutableStateOf(0L)
+    private val currentPositionState = mutableLongStateOf(0L)
+    private var currentPosition by currentPositionState
     private var shuffleEnabled by mutableStateOf(false)
     private var repeatModeState by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     private var lyricLines by mutableStateOf<List<LyricLine>>(emptyList())
@@ -503,7 +504,7 @@ class MainActivity : ComponentActivity() {
                 eqEnabled = eqEnabled,
                 onEqEnabledChange = { enabled -> setEqualizerEnabled(enabled) },
                 queueTracks = queueTracks,
-                currentPosition = currentPosition,
+                currentPositionState = currentPositionState,
                 shuffleEnabled = shuffleEnabled,
                 repeatMode = repeatModeState,
                 lyricLines = lyricLines,
@@ -824,7 +825,7 @@ private fun AuroraApp(
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
     onEqBandChange: (Int, Int) -> Unit,
     eqEnabled: Boolean, onEqEnabledChange: (Boolean) -> Unit,
-    queueTracks: List<Track>, currentPosition: Long, shuffleEnabled: Boolean, repeatMode: Int,
+    queueTracks: List<Track>, currentPositionState: State<Long>, shuffleEnabled: Boolean, repeatMode: Int,
     lyricLines: List<LyricLine>, plainLyrics: String,
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit, onRemoveQueueItem: (Int) -> Unit,
@@ -917,7 +918,7 @@ private fun AuroraApp(
                     MiniPlayer(
                         track = currentTrack, playing = isPlaying, foreground = foreground,
                         secondary = secondary, surface = surface, accent = accent,
-                        currentPosition = currentPosition, onToggle = onToggle, onNext = onNext,
+                        currentPositionState = currentPositionState, onToggle = onToggle, onNext = onNext,
                         onOpen = { showFullPlayer = true }
                     )
                 }
@@ -987,7 +988,7 @@ private fun AuroraApp(
             }
             if (showFullPlayer && currentTrack != null) {
                 FullPlayerScreen(
-                    track = currentTrack, playing = isPlaying, position = currentPosition,
+                    track = currentTrack, playing = isPlaying, positionState = currentPositionState,
                     queueSize = queueTracks.size, lyrics = lyricLines, plainLyrics = plainLyrics,
                     foreground = foreground, muted = secondary, surface = surface, background = bg, accent = accent,
                     shuffleEnabled = shuffleEnabled, repeatMode = repeatMode,
@@ -1009,7 +1010,7 @@ private fun AuroraApp(
 
 @Composable
 private fun FullPlayerScreen(
-    track: Track, playing: Boolean, position: Long, queueSize: Int,
+    track: Track, playing: Boolean, positionState: State<Long>, queueSize: Int,
     lyrics: List<LyricLine>, plainLyrics: String,
     foreground: Color, muted: Color, surface: Color, background: Color, accent: Color,
     shuffleEnabled: Boolean, repeatMode: Int,
@@ -1017,6 +1018,7 @@ private fun FullPlayerScreen(
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onQueue: () -> Unit,
     onEditMetadata: () -> Unit
 ) {
+    val position = positionState.value
     val activeLyric = lyrics.lastOrNull { it.timeMs <= position }
     var isSeeking by remember(track.id) { mutableStateOf(false) }
     var seekFraction by remember(track.id) { mutableFloatStateOf(if (track.duration > 0) position.toFloat() / track.duration else 0f) }
@@ -1848,9 +1850,10 @@ private fun TrackRow(
 @Composable
 private fun MiniPlayer(
     track: Track, playing: Boolean, foreground: Color, secondary: Color,
-    surface: Color, accent: Color, currentPosition: Long,
+    surface: Color, accent: Color, currentPositionState: State<Long>,
     onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit
-) {
+ ) {
+    val currentPosition = currentPositionState.value
     Surface(color = surface, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column {
             LinearProgressIndicator(
