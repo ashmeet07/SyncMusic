@@ -339,7 +339,10 @@ class MainActivity : ComponentActivity() {
                     override fun onIsPlayingChanged(playing: Boolean) {
                         isPlaying = playing
                         mainHandler.removeCallbacks(progressTask)
-                        if (playing) mainHandler.post(progressTask)
+                        if (playing) mainHandler.post(progressTask) else if (fadeTransitionJob?.isActive == true) {
+                            fadeTransitionJob?.cancel()
+                            player?.volume = 1f
+                        }
                     }
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                         shuffleEnabled = shuffleModeEnabled
@@ -1209,7 +1212,8 @@ private fun SettingsScreen(
     onEqBandChange: (Int, Int) -> Unit,
     selectedMusicFolder: String?, onChooseFolder: () -> Unit,
     onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
-) {
+ ) {
+    val context = LocalContext.current
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showTimerDialog by remember { mutableStateOf(false) }
     var showVisualizerDialog by remember { mutableStateOf(false) }
