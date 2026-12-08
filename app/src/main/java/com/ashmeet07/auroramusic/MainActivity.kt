@@ -25,6 +25,10 @@ import kotlinx.coroutines.withContext
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +48,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.border
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -824,12 +829,23 @@ private fun MusicPlayerApp(
     var editTitle by remember { mutableStateOf("") }
     var editArtist by remember { mutableStateOf("") }
     var editAlbum by remember { mutableStateOf("") }
-    val bg = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
-    val surface = if (dark) Color(0xFF111722) else Color(0xFFF3F6FC)
+    val bg = if (dark) Color(0xFF080C15) else Color(0xFFF5F7FC)
+    val surface = if (dark) Color(0xCC172235) else Color(0xDDFDFFFF)
     val foreground = if (dark) Color(0xFFF6F8FC) else Color(0xFF111827)
-    val secondary = if (dark) Color(0xFF9AA7BA) else Color(0xFF687386)
-    val divider = if (dark) Color(0xFF273244) else Color(0xFFE1E7F0)
-    val accent = if (dark) SyncBlue else Color(0xFF245FCC)
+    val secondary = if (dark) Color(0xFFA8B5C9) else Color(0xFF687386)
+    val divider = if (dark) Color(0x3D8295B4) else Color(0x6695A5BD)
+    val accent = if (dark) Color(0xFF79A7FF) else Color(0xFF315FC5)
+    val ambientTransition = rememberInfiniteTransition(label = "ambient-colour-flow")
+    val ambientPhase by ambientTransition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = tween(9000), repeatMode = RepeatMode.Reverse
+        ), label = "ambient-phase"
+    )
+    val ambientTint = androidx.compose.ui.graphics.lerp(
+        if (dark) Color(0xFF16335A) else Color(0xFFDCEAFF),
+        if (dark) Color(0xFF164B49) else Color(0xFFDDF4ED), ambientPhase
+    )
 
     SideEffect {
         (view.context as? Activity)?.window?.let { window ->
@@ -850,7 +866,7 @@ private fun MusicPlayerApp(
         surfaceVariant = Color(0xFFE8EEF8), onSurfaceVariant = secondary
     )) {
         Surface(Modifier.fillMaxSize(), color = bg) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(ambientTint.copy(alpha = 0.72f), bg, if (dark) Color(0xFF241B45).copy(alpha = 0.35f) else Color(0xFFECE2FF).copy(alpha = 0.55f))))) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Header(
@@ -1007,7 +1023,10 @@ private fun FullPlayerScreen(
             .padding(horizontal = 24.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = foreground) }
-            Text("NOW PLAYING", color = muted, fontSize = 10.sp, letterSpacing = 2.sp, modifier = Modifier.weight(1f))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text("NOW PLAYING", color = muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                if (playing) MusicMotionBars(accent, Modifier.height(16.dp).padding(start = 9.dp), barCount = 5)
+            }
             IconButton(onClick = onEditMetadata) { Icon(Icons.Default.Edit, "Edit track details", tint = foreground) }
             IconButton(onClick = onQueue) { Icon(Icons.Default.QueueMusic, "Open queue", tint = foreground) }
         }
@@ -1058,6 +1077,40 @@ private fun FullPlayerScreen(
     }
 }
 
+
+@Composable
+private fun MusicMotionBars(
+    color: Color,
+    modifier: Modifier = Modifier,
+    barCount: Int = 5
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(barCount) { index ->
+            val motion = rememberInfiniteTransition(label = "equalizer-bar-$index")
+            val heightFactor by motion.animateFloat(
+                initialValue = 0.18f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 380 + index * 95, delayMillis = index * 55),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "equalizer-height-$index"
+            )
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height((5f + 17f * heightFactor).dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color.copy(alpha = 0.72f + heightFactor * 0.28f))
+            )
+        }
+    }
+}
+
 @Composable
 private fun Header(
     dark: Boolean, foreground: Color, secondary: Color, onTheme: () -> Unit, onScan: () -> Unit
@@ -1070,7 +1123,7 @@ private fun Header(
             Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(SyncBlue, SyncCyan))),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(25.dp)) }
+        ) { MusicMotionBars(Color.White, Modifier.height(24.dp)) }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text("Your music", color = foreground, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
             Text("MUSIC THAT MOVES WITH YOU", color = secondary, fontSize = 8.sp, letterSpacing = 1.25.sp)
@@ -1113,7 +1166,9 @@ private fun HomeScreen(
             Surface(
                 color = surface,
                 shape = RoundedCornerShape(26.dp),
-                modifier = Modifier.fillMaxWidth().clickable(onClick = if (current != null) onOpenPlayer else onOpenAll)
+                modifier = Modifier.fillMaxWidth()
+                    .border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.62f), SyncCyan.copy(alpha = 0.28f), Color.White.copy(alpha = 0.10f))), RoundedCornerShape(26.dp))
+                    .clickable(onClick = if (current != null) onOpenPlayer else onOpenAll)
             ) {
                 Box(Modifier.background(
                     Brush.linearGradient(listOf(accent.copy(alpha = 0.20f), SyncCyan.copy(alpha = 0.10f), surface))
@@ -1124,8 +1179,11 @@ private fun HomeScreen(
                                 Text("LISTENING PREVIEW", color = accent, fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.weight(1f))
                                 Surface(color = accent.copy(alpha = 0.14f), shape = CircleShape) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                    if (playing) MusicMotionBars(accent, Modifier.height(13.dp), barCount = 4)
                                     Text(if (playing) "NOW PLAYING" else "PAUSED", color = accent, fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                        fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+                                }
                                 }
                             }
                             Spacer(Modifier.height(14.dp))
@@ -1227,7 +1285,7 @@ private fun PlayerHero(
     track: Track, playing: Boolean, fg: Color, muted: Color, surface: Color, accent: Color,
     onClick: () -> Unit
 ) {
-    Surface(color = surface, shape = RoundedCornerShape(23.dp), modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    Surface(color = surface, shape = RoundedCornerShape(23.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.58f), SyncCyan.copy(alpha = 0.25f))), RoundedCornerShape(23.dp)).clickable(onClick = onClick)) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             TrackArtwork(track, Modifier.fillMaxWidth().height(190.dp), RoundedCornerShape(16.dp))
             Spacer(Modifier.height(14.dp))
@@ -1891,7 +1949,7 @@ private fun MiniPlayer(
     onToggle: () -> Unit, onNext: () -> Unit, onOpen: () -> Unit
  ) {
     val currentPosition = currentPositionState.value
-    Surface(color = surface, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    Surface(color = surface, shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Brush.horizontalGradient(listOf(accent.copy(alpha = 0.65f), SyncCyan.copy(alpha = 0.35f))), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)).clickable(onClick = onOpen)) {
         Column {
             LinearProgressIndicator(
                 progress = { if (track.duration > 0) (currentPosition.toFloat() / track.duration).coerceIn(0f, 1f) else 0f }, modifier = Modifier.fillMaxWidth().height(2.dp),
