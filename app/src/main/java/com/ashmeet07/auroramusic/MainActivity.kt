@@ -44,7 +44,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -79,7 +78,7 @@ class MainActivity : ComponentActivity() {
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
-    private var repeatMode by mutableIntStateOf(C.REPEAT_MODE_OFF)
+    private var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     private var playbackPositionMs by mutableLongStateOf(0L)
     private var permissionGranted by mutableStateOf(false)
 
@@ -140,9 +139,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onCycleRepeat = {
                     repeatMode = when (repeatMode) {
-                        C.REPEAT_MODE_OFF -> C.REPEAT_MODE_ALL
-                        C.REPEAT_MODE_ALL -> C.REPEAT_MODE_ONE
-                        else -> C.REPEAT_MODE_OFF
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
                     }
                     player.repeatMode = repeatMode
                 },
@@ -240,7 +239,7 @@ class MainActivity : ComponentActivity() {
         }
         if (player.mediaItemCount > 0 && player.hasNextMediaItem()) {
             player.seekToNextMediaItem()
-        } else if (tracks.isNotEmpty() && repeatMode == C.REPEAT_MODE_OFF) {
+        } else if (tracks.isNotEmpty() && repeatMode == Player.REPEAT_MODE_OFF) {
             player.seekTo(0, 0L)
         }
     }
@@ -700,8 +699,8 @@ private fun SyncMusicApp(
                     }
                     SettingSwitch("Show track duration", showDuration, { showDuration = it })
                     SettingSwitch("Sort songs alphabetically", sortByTitle, { sortByTitle = it })
-                    SettingSwitch("Shuffle playback", shuffleEnabled, onToggleShuffle)
-                    Text("Repeat mode: ${when (repeatMode) { C.REPEAT_MODE_ALL -> "All"; C.REPEAT_MODE_ONE -> "One"; else -> "Off" }}", color = MutedText, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCycleRepeat).padding(vertical = 8.dp))
+                    SettingSwitch("Shuffle playback", shuffleEnabled, { onToggleShuffle() })
+                    Text("Repeat mode: ${when (repeatMode) { Player.REPEAT_MODE_ALL -> "All"; Player.REPEAT_MODE_ONE -> "One"; else -> "Off" }}", color = MutedText, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCycleRepeat).padding(vertical = 8.dp))
                     Row(
                         Modifier.fillMaxWidth().clickable { onScan() }.padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1011,9 +1010,9 @@ private fun PlayerBar(
         }
         IconButton(onClick = onCycleRepeat, modifier = Modifier.size(30.dp)) {
             Icon(
-                if (repeatMode == C.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                contentDescription = "Repeat ${when (repeatMode) { C.REPEAT_MODE_ALL -> "all"; C.REPEAT_MODE_ONE -> "one"; else -> "off" }}",
-                tint = if (repeatMode == C.REPEAT_MODE_OFF) MutedText else BrightCyan,
+                if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                contentDescription = "Repeat ${when (repeatMode) { Player.REPEAT_MODE_ALL -> "all"; Player.REPEAT_MODE_ONE -> "one"; else -> "off" }}",
+                tint = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else BrightCyan,
                 modifier = Modifier.size(18.dp)
             )
         }
