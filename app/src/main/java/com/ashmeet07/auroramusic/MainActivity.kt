@@ -226,9 +226,11 @@ class MainActivity : ComponentActivity() {
             android.widget.Toast.makeText(this, "Audio visualizer is unavailable for this playback session", android.widget.Toast.LENGTH_LONG).show()
             return
         }
+        var candidate: Visualizer? = null
         runCatching {
             audioVisualizer?.release()
-            val visualizer = Visualizer(sessionId)
+            candidate = Visualizer(sessionId)
+            val visualizer = candidate ?: error("Visualizer initialization failed")
             visualizer.captureSize = Visualizer.getCaptureSizeRange()[1]
             visualizer.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(visualizer: Visualizer?, waveform: ByteArray?, samplingRate: Int) {
@@ -250,6 +252,8 @@ class MainActivity : ComponentActivity() {
             visualizer.enabled = true
             audioVisualizer = visualizer
         }.onFailure {
+            runCatching { candidate?.release() }
+            audioVisualizer = null
             android.widget.Toast.makeText(this, "Live visualizer could not start on this device", android.widget.Toast.LENGTH_LONG).show()
         }
     }
@@ -309,8 +313,6 @@ class MainActivity : ComponentActivity() {
         eqBandLevels = (0 until count).map { band ->
             (saved?.getOrNull(band) ?: 0).coerceIn(eqMin, eqMax)
         }
-        eqEnabled = true
-        prefs.edit().putBoolean("eq_enabled", true).apply()
     }
 
     private fun setEqualizerEnabled(enabled: Boolean) {
@@ -337,6 +339,11 @@ class MainActivity : ComponentActivity() {
             permissionGranted = granted
             if (granted) scanMusic()
         }
+
+    override fun onResume() {
+        super.onResume()
+        spatialAudioStatus = readSpatialAudioStatus()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
