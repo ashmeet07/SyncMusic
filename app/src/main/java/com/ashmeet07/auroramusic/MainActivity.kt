@@ -31,6 +31,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -409,6 +410,11 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
                     playTrack(track, resetQueue = false)
                 },
+                onPlayInList = { list, track ->
+                    playCount += 1
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putInt("play_count", playCount).apply()
+                    playTracks(list, track)
+                },
                 onSaveMetadata = { id, title, artist, album -> saveTrackMetadata(id, title, artist, album) },
                 onPlayPlaylist = { selected ->
                     if (selected.isNotEmpty()) {
@@ -638,13 +644,14 @@ class MainActivity : ComponentActivity() {
         isPlaying = true
     }
 
-    private fun playTracks(selectedTracks: List<Track>) {
+    private fun playTracks(selectedTracks: List<Track>, startTrack: Track? = null) {
         if (selectedTracks.isEmpty()) return
         queueTracks.clear()
         queueTracks.addAll(selectedTracks)
-        currentTrack = selectedTracks.first()
-        val controller = player ?: run { pendingTrack = selectedTracks.first(); return }
-        controller.setMediaItems(selectedTracks.map(::mediaItemFor), 0, 0L)
+        val startIndex = selectedTracks.indexOfFirst { it.id == startTrack?.id }.takeIf { it >= 0 } ?: 0
+        currentTrack = selectedTracks[startIndex]
+        val controller = player ?: run { pendingTrack = selectedTracks[startIndex]; return }
+        controller.setMediaItems(selectedTracks.map(::mediaItemFor), startIndex, 0L)
         controller.prepare()
         controller.play()
         isPlaying = true
@@ -739,6 +746,7 @@ private fun AuroraApp(
     onScan: () -> Unit,
     onPlay: (Track) -> Unit,
     onPlayQueueTrack: (Track) -> Unit,
+    onPlayInList: (List<Track>, Track) -> Unit,
     onSaveMetadata: (Long, String, String, String) -> Unit,
     onToggle: () -> Unit,
     onNext: () -> Unit,
@@ -823,13 +831,13 @@ private fun AuroraApp(
                         )
                         Destination.SEARCH -> SearchScreen(
                             tracks, query, { query = it }, foreground, secondary, surface,
-                            onPlay, favorites.toSet(), onFavorite
+                            onPlay, onPlayInList, favorites.toSet(), onFavorite
                         )
                         Destination.LIBRARY -> LibraryScreen(
                             tracks, favorites.toSet(), selectedFilter, { selectedFilter = it },
-                            foreground, secondary, divider, onPlay, onFavorite, onPlayPlaylist
+                            foreground, secondary, divider, onPlay, onFavorite, onPlayPlaylist, onPlayInList
                         )
-                        Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay, onPlayPlaylist)
+                        Destination.PLAYLISTS -> PlaylistsScreen(tracks, foreground, secondary, surface, onPlay, onPlayPlaylist, onPlayInList)
                         Destination.SETTINGS -> SettingsScreen(
                             dark, { value -> dark = value; context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).edit().putBoolean("theme_dark", value).apply() }, foreground, secondary, surface, divider, accent,
                             playbackSpeed, onSpeedChange, onSleepTimer, playCount,
@@ -865,8 +873,7 @@ private fun AuroraApp(
                     Text("${queueTracks.size} tracks in the playback queue", color = secondary,
                         modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 12.dp))
                     LazyColumn(Modifier.fillMaxHeight(0.7f)) {
-                        items(queueTracks, key = { it.id }) { track ->
-                            val index = queueTracks.indexOf(track)
+                        itemsIndexed(queueTracks, key = { _, track -> track.id }) { index, track ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) {
                                     TrackRow(track, currentTrack?.id == track.id, foreground, secondary, divider,
@@ -909,7 +916,7 @@ private fun AuroraApp(
                 FullPlayerScreen(
                     track = currentTrack, playing = isPlaying, position = currentPosition,
                     queueSize = queueTracks.size, lyrics = lyricLines, plainLyrics = plainLyrics,
-                    foreground = foreground, muted = secondary, surface = surface, accent = accent,
+                    foreground = foreground, muted = secondary, surface = surface, background = bg, accent = accent,
                     shuffleEnabled = shuffleEnabled, repeatMode = repeatMode,
                     onBack = { showFullPlayer = false }, onToggle = onToggle,
                     onNext = onNext, onPrevious = onPrevious, onSeek = onSeek,
@@ -931,7 +938,7 @@ private fun AuroraApp(
 private fun FullPlayerScreen(
     track: Track, playing: Boolean, position: Long, queueSize: Int,
     lyrics: List<LyricLine>, plainLyrics: String,
-    foreground: Color, muted: Color, surface: Color, accent: Color,
+    foreground: Color, muted: Color, surface: Color, background: Color, accent: Color,
     shuffleEnabled: Boolean, repeatMode: Int,
     onBack: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit,
     onSeek: (Long) -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onQueue: () -> Unit,
@@ -940,7 +947,7 @@ private fun FullPlayerScreen(
     val activeLyric = lyrics.lastOrNull { it.timeMs <= position }
     var isSeeking by remember(track.id) { mutableStateOf(false) }
     var seekFraction by remember(track.id) { mutableFloatStateOf(if (track.duration > 0) position.toFloat() / track.duration else 0f) }
-    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.98f))
+    Column(Modifier.fillMaxSize().background(background)
         .windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close player", tint = foreground) }
@@ -1173,6 +1180,7 @@ private fun TrackArtwork(track: Track, modifier: Modifier = Modifier, shape: Rou
 private fun SearchScreen(
     tracks: List<Track>, query: String, onQuery: (String) -> Unit,
     fg: Color, muted: Color, surface: Color, onPlay: (Track) -> Unit,
+    onPlayInList: (List<Track>, Track) -> Unit,
     favorites: Set<Long>, onFavorite: (Long) -> Unit
 ) {
     val trackSnapshot = tracks.toList()
@@ -1195,7 +1203,7 @@ private fun SearchScreen(
         }
         LazyColumn {
             items(filtered, key = { it.id }) { track ->
-                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {
+                TrackRow(track, false, fg, muted, Color.Transparent, { onPlayInList(filtered, track) }, {
                     IconButton(onClick = { onFavorite(track.id) }) {
                         Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
                     }
@@ -1209,7 +1217,8 @@ private fun SearchScreen(
 private fun LibraryScreen(
     tracks: List<Track>, favorites: Set<Long>, filter: String, onFilter: (String) -> Unit,
     fg: Color, muted: Color, divider: Color, onPlay: (Track) -> Unit,
-    onFavorite: (Long) -> Unit, onPlayGroup: (List<Track>) -> Unit
+    onFavorite: (Long) -> Unit, onPlayGroup: (List<Track>) -> Unit,
+    onPlayInList: (List<Track>, Track) -> Unit
 ) {
     val trackSnapshot = tracks.toList()
     val artistCounts = remember(trackSnapshot) { trackSnapshot.groupingBy { it.artist }.eachCount() }
@@ -1261,7 +1270,7 @@ private fun LibraryScreen(
             }
             LazyColumn {
                 items(groupTracks, key = { it.id }) { track ->
-                    TrackRow(track, false, fg, muted, divider, { onPlay(track) }, {
+                    TrackRow(track, false, fg, muted, divider, { onPlayInList(groupTracks, track) }, {
                         IconButton(onClick = { onFavorite(track.id) }) {
                             Icon(Icons.Default.Favorite, "Toggle favorite", tint = if (track.id in favorites) Color(0xFFFF6B86) else muted)
                         }
@@ -1295,7 +1304,7 @@ private fun LibraryScreen(
                             "Albums" -> track.album
                             "Artists" -> track.artist
                             else -> track.folder
-                        } else onPlay(track) },
+                        } else onPlayInList(shown, track) },
                         trailing = {
                             if (isGroup) {
                                 IconButton(onClick = { onPlayGroup(groupedTracks) }, enabled = groupedTracks.isNotEmpty()) {
@@ -1318,7 +1327,8 @@ private fun LibraryScreen(
 @Composable
 private fun PlaylistsScreen(
     tracks: List<Track>, fg: Color, muted: Color, surface: Color,
-    onPlay: (Track) -> Unit, onPlayPlaylist: (List<Track>) -> Unit
+    onPlay: (Track) -> Unit, onPlayPlaylist: (List<Track>) -> Unit,
+    onPlayInList: (List<Track>, Track) -> Unit
 ) {
     val context = LocalContext.current
     var playlists by remember { mutableStateOf(readPlaylists(context)) }
@@ -1370,7 +1380,7 @@ private fun PlaylistsScreen(
                                 }) { Icon(Icons.Default.DeleteOutline, "Delete playlist", tint = muted) }
                             }
                             songs.forEach { track ->
-                                TrackRow(track, false, fg, muted, Color.Transparent, { onPlay(track) }, {
+                                TrackRow(track, false, fg, muted, Color.Transparent, { onPlayInList(songs, track) }, {
                                     IconButton(onClick = {
                                         playlists = playlists.map { item ->
                                             if (item.name == playlist.name) item.copy(trackIds = item.trackIds - track.id) else item
