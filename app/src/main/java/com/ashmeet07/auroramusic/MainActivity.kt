@@ -545,7 +545,7 @@ class MainActivity : ComponentActivity() {
                 val result = mutableListOf<Track>()
                 contentResolver.query(
                     collection, projection, selection, args,
-                    "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+                    "${MediaStore.Audio.Media.DATE_ADDED} DESC, ${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
                 )?.use { cursor: Cursor ->
                     val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                     val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -1382,6 +1382,7 @@ private fun SettingsScreen(
                 SettingLine(Icons.Default.SpatialAudio, "Spatial audio", spatialAudioStatus, fg, muted) {
                     val intent = android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)
                     if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
+                    else android.widget.Toast.makeText(context, "Android sound settings are unavailable", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 SettingLine(Icons.Default.SpatialAudio, "Dolby Atmos & head tracking", "Aurora does not decode Atmos; Android and certified devices manage these effects", fg, muted)
                 SettingLine(Icons.Default.HighQuality, "Lossless & Hi-Res audio", "Playback depends on source format and Android device decoders; no upsampling", fg, muted)
