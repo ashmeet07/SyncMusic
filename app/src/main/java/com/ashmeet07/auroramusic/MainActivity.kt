@@ -605,10 +605,12 @@ class MainActivity : ComponentActivity() {
         tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { tracks[it] = updatedTrack }
         queueTracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { queueTracks[it] = updatedTrack }
         if (currentTrack?.id == trackId) currentTrack = updatedTrack
-        player?.let { controller ->
-            for (index in 0 until controller.mediaItemCount) {
-                if (controller.getMediaItemAt(index).localConfiguration?.uri == updatedTrack.uri) {
-                    controller.replaceMediaItem(index, mediaItemFor(updatedTrack))
+        runCatching {
+            player?.let { controller ->
+                for (index in 0 until controller.mediaItemCount) {
+                    if (controller.getMediaItemAt(index).localConfiguration?.uri == updatedTrack.uri) {
+                        controller.replaceMediaItem(index, mediaItemFor(updatedTrack))
+                    }
                 }
             }
         }
