@@ -198,7 +198,7 @@ class MainActivity : ComponentActivity() {
             try {
                 val output = contentResolver.openOutputStream(it) ?: throw IllegalStateException("Unable to create backup file")
                 output.bufferedWriter().use { writer -> writer.write(backup.toString(2)) }
-                android.widget.Toast.makeText(this, "SyncMusic backup exported", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "Backup exported", android.widget.Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "Backup export failed", android.widget.Toast.LENGTH_LONG).show()
             }
@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity() {
                     .putString("music_folder", backup.optString("musicFolder", "").takeIf { it.isNotBlank() })
                     .putString("metadata_overrides", backup.optString("metadataOverrides", "{}"))
                     .apply()
-                android.widget.Toast.makeText(this, "SyncMusic backup restored", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this, "Backup restored", android.widget.Toast.LENGTH_SHORT).show()
                 recreate()
             } catch (_: Exception) {
                 android.widget.Toast.makeText(this, "This backup file could not be restored", android.widget.Toast.LENGTH_LONG).show()
@@ -412,7 +412,7 @@ class MainActivity : ComponentActivity() {
             ?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         permissionGranted = hasAudioPermission()
         setContent {
-            SyncMusicApp(
+            MusicPlayerApp(
                 tracks = tracks,
                 favorites = favoriteIds,
                 onFavorite = { id ->
@@ -492,7 +492,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onEqualizer = { openSystemEqualizer() },
                 onLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream")) },
-                onBackup = { backupPicker.launch("SyncMusic-backup.json") },
+                onBackup = { backupPicker.launch("music-player-backup.json") },
                 onRestore = { restorePicker.launch(arrayOf("application/json", "text/*")) },
                 onSleepTimer = { minutes ->
                     val deadline = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
@@ -775,7 +775,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SyncMusicApp(
+private fun MusicPlayerApp(
     tracks: List<Track>,
     favorites: Set<Long>,
     onFavorite: (Long) -> Unit,
@@ -951,7 +951,7 @@ private fun SyncMusicApp(
                             OutlinedTextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Title") }, singleLine = true)
                             OutlinedTextField(value = editArtist, onValueChange = { editArtist = it }, label = { Text("Artist") }, singleLine = true)
                             OutlinedTextField(value = editAlbum, onValueChange = { editAlbum = it }, label = { Text("Album") }, singleLine = true)
-                            Text("These changes affect SyncMusic's display and backup, not the original audio file tags.", color = secondary, fontSize = 10.sp)
+                            Text("These changes affect the display and backup only; original audio file tags are not changed.", color = secondary, fontSize = 10.sp)
                         }
                     },
                     confirmButton = {
@@ -1072,7 +1072,7 @@ private fun Header(
             contentAlignment = Alignment.Center
         ) { Icon(Icons.Default.GraphicEq, null, tint = Color.White, modifier = Modifier.size(25.dp)) }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text("SyncMusic", color = foreground, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Your music", color = foreground, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
             Text("MUSIC THAT MOVES WITH YOU", color = secondary, fontSize = 8.sp, letterSpacing = 1.25.sp)
         }
         IconButton(onClick = onScan, modifier = Modifier.size(48.dp)) {
@@ -1710,10 +1710,10 @@ private fun SettingsScreen(
                 SettingLine(Icons.Default.Lyrics, "Lyrics", lyricsStatus, fg, muted, onLyrics)
                 SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted) { showStatsDialog = true }
                 SettingLine(Icons.Default.Backup, "Export backup", "Save favorites, playlists and settings", fg, muted, onBackup)
-                SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported SyncMusic backup", fg, muted, onRestore)
+                SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported backup", fg, muted, onRestore)
             }
             Spacer(Modifier.height(18.dp))
-            Text("SYNCMUSIC MUSIC  •  VERSION 0.3.0", color = muted, fontSize = 9.sp,
+            Text("MUSIC PLAYER  •  VERSION 0.3.0", color = muted, fontSize = 9.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
         }
     }
@@ -1721,7 +1721,7 @@ private fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showAudioInfo = false },
             title = { Text("Lossless and Hi-Res playback") },
-            text = { Text("SyncMusic plays supported local audio formats using the Android device's available decoders. Actual sample rate, bit depth and output quality depend on the source file, Android audio path and connected hardware. The app does not upsample or claim bit-perfect output.", color = muted, fontSize = 12.sp) },
+            text = { Text("The player uses supported local audio formats using the Android device's available decoders. Actual sample rate, bit depth and output quality depend on the source file, Android audio path and connected hardware. The app does not upsample or claim bit-perfect output.", color = muted, fontSize = 12.sp) },
             confirmButton = { TextButton(onClick = { showAudioInfo = false }) { Text("Got it") } }
         )
     }
@@ -1741,7 +1741,7 @@ private fun SettingsScreen(
     if (showEqualizerDialog) {
         AlertDialog(
             onDismissRequest = { showEqualizerDialog = false },
-            title = { Text("SyncMusic equalizer") },
+            title = { Text("Equalizer") },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1766,7 +1766,7 @@ private fun SettingsScreen(
     if (showVisualizerDialog) {
         AlertDialog(
             onDismissRequest = { showVisualizerDialog = false; onStopVisualizer() },
-            title = { Text("SyncMusic live visualizer") },
+            title = { Text("Live visualizer") },
             text = {
                 if (visualizerBars.none { it > 0.05f }) {
                     Text("Start playback and allow audio capture to see the live spectrum.", color = muted, fontSize = 12.sp)
