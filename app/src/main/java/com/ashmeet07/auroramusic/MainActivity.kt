@@ -1398,7 +1398,7 @@ private fun SettingsScreen(
                 SettingLine(Icons.Default.Restore, "Restore backup", "Import a previously exported Aurora backup", fg, muted, onRestore)
             }
             Spacer(Modifier.height(18.dp))
-            Text("AURORA MUSIC  •  VERSION 0.2.0", color = muted, fontSize = 9.sp,
+            Text("AURORA MUSIC  •  VERSION 0.3.0", color = muted, fontSize = 9.sp,
                 letterSpacing = 1.5.sp, modifier = Modifier.padding(bottom = 22.dp))
         }
     }
