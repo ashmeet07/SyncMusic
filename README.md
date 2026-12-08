@@ -9,6 +9,7 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 - Supports a selected music folder on Android 10+ and can rescan after folder changes.
 - Search by song, artist and album; library filters for all tracks, favorites, albums, artists and folders.
 - Local album artwork with a fallback image.
+- Editable local title/artist/album display overrides from the full player; original audio file tags are not rewritten.
 - Persistent favorites and editable local playlists, including play-all, add/remove tracks and delete.
 
 ### Playback
@@ -29,14 +30,14 @@ Aurora Music is a native Android offline music player built with Kotlin, Jetpack
 ### Settings and data
 - Persistent playback speed, theme, launcher icon, track fade and equalizer bands.
 - Listening play-action counter.
-- JSON backup and restore for favorites, playlists and supported preferences.
+- JSON backup and restore for favorites, playlists, local metadata overrides and supported preferences.
 
 ## Device and licensing boundaries
 
 - Aurora does not include a Dolby Atmos decoder or Dolby license. Atmos rendering, head tracking and spatial effects are available only when supported and enabled by the Android version, device, audio route and licensed system software. The app reports Android spatializer status instead of claiming Atmos support.
 - Lossless and high-resolution file playback depends on the source file and Android/device decoders. Aurora does not upsample audio or claim bit-perfect output.
 - The current track fade is not a true overlapping crossfade. A 2-second dual-player crossfade is still a separate playback-engine milestone.
-- ReplayGain, metadata editing, Android Auto, home-screen widgets and smart playlists are not implemented in this branch.
+- ReplayGain, writing metadata tags into the original audio files, Android Auto, home-screen widgets and smart playlists are not implemented in this branch.
 - Physical-device testing is required for background playback, audio effects, permissions, launcher icon refresh and device-specific audio behavior.
 
 ## Build and install
