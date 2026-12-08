@@ -47,8 +47,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val ElectricBlue = Color(0xFF009EFF)
 private val BrightCyan = Color(0xFF00EAFF)
@@ -79,8 +81,9 @@ class MainActivity : ComponentActivity() {
     private var isPlaying by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
     private var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
-    private var playbackPositionMs by mutableLongStateOf(0L)
+    private val playbackPositionMs = mutableLongStateOf(0L)
     private var permissionGranted by mutableStateOf(false)
+    private var isScanning = false
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -118,8 +121,13 @@ class MainActivity : ComponentActivity() {
         })
         lifecycleScope.launch {
             while (true) {
-                playbackPositionMs = player.currentPosition.coerceAtLeast(0L)
-                delay(500)
+                if (player.isPlaying) {
+                    val latestPosition = player.currentPosition.coerceAtLeast(0L)
+                    if (kotlin.math.abs(latestPosition - playbackPositionMs.longValue) >= 900L) {
+                        playbackPositionMs.longValue = latestPosition
+                    }
+                }
+                delay(1_000L)
             }
         }
         permissionGranted = hasAudioPermission()
@@ -175,39 +183,49 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun scanMusic() {
-        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION
-        )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
-        val found = mutableListOf<Track>()
-        contentResolver.query(
-            collection, projection, selection, null,
-            "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
-        )?.use { cursor: Cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-            val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                found += Track(
-                    id,
-                    cursor.getString(titleCol) ?: "Unknown title",
-                    cursor.getString(artistCol) ?: "Unknown artist",
-                    cursor.getString(albumCol) ?: "Unknown album",
-                    cursor.getLong(durationCol),
-                    ContentUris.withAppendedId(collection, id)
+        if (isScanning) return
+        isScanning = true
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                val projection = arrayOf(
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST,
+                    MediaStore.Audio.Media.ALBUM,
+                    MediaStore.Audio.Media.DURATION
                 )
+                val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+                val found = mutableListOf<Track>()
+                contentResolver.query(
+                    collection, projection, selection, null,
+                    "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+                )?.use { cursor: Cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                    val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getLong(idCol)
+                        found += Track(
+                            id,
+                            cursor.getString(titleCol) ?: "Unknown title",
+                            cursor.getString(artistCol) ?: "Unknown artist",
+                            cursor.getString(albumCol) ?: "Unknown album",
+                            cursor.getLong(durationCol),
+                            ContentUris.withAppendedId(collection, id)
+                        )
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    tracks.clear()
+                    tracks.addAll(found)
+                }
+            } finally {
+                withContext(Dispatchers.Main) { isScanning = false }
             }
         }
-        tracks.clear()
-        tracks.addAll(found)
     }
 
     private fun playTrack(track: Track) {
@@ -266,7 +284,7 @@ private fun SyncMusicApp(
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
     repeatMode: Int,
-    playbackPositionMs: Long,
+    playbackPositionMs: androidx.compose.runtime.State<Long>,
     onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
@@ -325,31 +343,44 @@ private fun SyncMusicApp(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    val filtered = tracks.filter { track ->
-        val matchesQuery = query.isBlank() ||
-            track.title.contains(query, ignoreCase = true) ||
-            track.artist.contains(query, ignoreCase = true) ||
-            track.album.contains(query, ignoreCase = true)
-        val matchesView = when (selectedView) {
-            LibraryView.ALL -> true
-            LibraryView.FAVORITES -> likedIds.contains(track.id)
-            LibraryView.PLAYLISTS -> selectedPlaylist?.let { playlistContents[it]?.contains(track.id) == true } == true
-            LibraryView.QUEUE -> queuedTracks.any { it.id == track.id }
+    val visibleTracks by remember {
+        derivedStateOf {
+            val filtered = tracks.filter { track ->
+                val matchesQuery = query.isBlank() ||
+                    track.title.contains(query, ignoreCase = true) ||
+                    track.artist.contains(query, ignoreCase = true) ||
+                    track.album.contains(query, ignoreCase = true)
+                val matchesView = when (selectedView) {
+                    LibraryView.ALL -> true
+                    LibraryView.FAVORITES -> likedIds.contains(track.id)
+                    LibraryView.PLAYLISTS -> selectedPlaylist?.let { playlistContents[it]?.contains(track.id) == true } == true
+                    LibraryView.QUEUE -> queuedTracks.any { it.id == track.id }
+                }
+                matchesQuery && matchesView
+            }
+            if (selectedView == LibraryView.QUEUE) {
+                queuedTracks.filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
+            } else if (sortByTitle) filtered.sortedBy { it.title.lowercase() }
+            else filtered.sortedByDescending { it.duration }
         }
-        matchesQuery && matchesView
     }
-    val orderedTracks = if (sortByTitle) filtered.sortedBy { it.title.lowercase() }
-        else filtered.sortedByDescending { it.duration }
-    val visibleTracks = if (selectedView == LibraryView.QUEUE) {
-        queuedTracks.filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
-    } else orderedTracks
 
     val scheme = if (darkTheme) darkColorScheme(
-        primary = ElectricBlue, secondary = BrightCyan, tertiary = NeonGreen,
-        background = Ink, surface = RaisedInk, onBackground = MainText, onSurface = MainText
+        primary = ElectricBlue, onPrimary = Color.White,
+        secondary = BrightCyan, onSecondary = Color(0xFF00202A),
+        tertiary = NeonGreen, onTertiary = Color(0xFF002015),
+        background = Ink, onBackground = MainText,
+        surface = RaisedInk, onSurface = MainText,
+        surfaceVariant = Color(0xFF1B2937), onSurfaceVariant = Color(0xFFB0BDCA),
+        outline = Color.Transparent
     ) else lightColorScheme(
-        primary = Color(0xFF007ACB), secondary = Color(0xFF008C9B), tertiary = Color(0xFF008A55),
-        background = Ink, surface = RaisedInk, onBackground = MainText, onSurface = MainText
+        primary = Color(0xFF007ACB), onPrimary = Color.White,
+        secondary = Color(0xFF008C9B), onSecondary = Color.White,
+        tertiary = Color(0xFF008A55), onTertiary = Color.White,
+        background = Ink, onBackground = MainText,
+        surface = RaisedInk, onSurface = MainText,
+        surfaceVariant = Color(0xFFE7EEF5), onSurfaceVariant = Color(0xFF4D5B68),
+        outline = Color.Transparent
     )
     SideEffect {
         val window = (context as? Activity)?.window
@@ -372,6 +403,7 @@ private fun SyncMusicApp(
                 else -> 20.dp
             }
             val compactHeight = maxHeight < 700.dp
+            val landscape = maxWidth > maxHeight
             Column(
                 Modifier
                     .widthIn(max = 760.dp)
@@ -422,7 +454,7 @@ private fun SyncMusicApp(
                     }
                 }
 
-                Spacer(Modifier.height(if (compactHeight) 14.dp else 22.dp))
+                Spacer(Modifier.height(if (compactHeight) 10.dp else 18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -432,7 +464,7 @@ private fun SyncMusicApp(
                                 LibraryView.PLAYLISTS -> selectedPlaylist ?: "Your playlists"
                                 LibraryView.QUEUE -> "Up next"
                             },
-                            color = MainText, fontSize = 27.sp, fontWeight = FontWeight.Bold,
+                            color = MainText, fontSize = if (compactHeight) 22.sp else 27.sp, fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.6).sp
                         )
                         Text(
@@ -523,7 +555,7 @@ private fun SyncMusicApp(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(bottom = 112.dp)
+                            contentPadding = PaddingValues(bottom = if (compactHeight) 92.dp else 112.dp)
                         ) {
                             items(visibleTracks, key = { "${selectedView.name}-${it.id}" }) { track ->
                                 TrackRow(
@@ -569,7 +601,7 @@ private fun SyncMusicApp(
                 }
             }
 
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (currentTrack != null) 94.dp else 22.dp)) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = if (currentTrack != null) if (compactHeight) 126.dp else 154.dp else 22.dp)) {
                 Column(horizontalAlignment = Alignment.End) {
                     DropdownMenu(
                         expanded = showQuickMenu,
@@ -838,7 +870,7 @@ private fun TrackRow(
     onMore: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -970,8 +1002,11 @@ private fun PlayerBar(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit
 ) {
+    val currentPositionMs by playbackPositionMs
     val safeDuration = track.duration.coerceAtLeast(1L)
-    val progress = (playbackPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    var sliderProgress by remember(track.id) { mutableFloatStateOf(progress) }
+    var isDraggingSlider by remember(track.id) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -1018,8 +1053,12 @@ private fun PlayerBar(
         }
         }
         Slider(
-            value = progress,
-            onValueChange = { onSeekTo((it * safeDuration).toLong()) },
+            value = if (isDraggingSlider) sliderProgress else progress,
+            onValueChange = { sliderProgress = it; isDraggingSlider = true },
+            onValueChangeFinished = {
+                onSeekTo((sliderProgress * safeDuration).toLong())
+                isDraggingSlider = false
+            },
             modifier = Modifier.fillMaxWidth().height(20.dp),
             colors = SliderDefaults.colors(
                 thumbColor = ElectricBlue,
@@ -1028,7 +1067,7 @@ private fun PlayerBar(
             )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatDuration(playbackPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+            Text(formatDuration(currentPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
             Text(formatDuration(track.duration), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
         }
     }
