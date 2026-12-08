@@ -43,6 +43,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,6 +69,7 @@ import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import org.json.JSONArray
@@ -117,6 +120,7 @@ private fun musicFolderLabel(uriString: String?): String {
     }.getOrDefault("Selected folder")
 }
 
+@UnstableApi
 class MainActivity : ComponentActivity() {
     private var player: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -921,7 +925,7 @@ private fun MusicPlayerApp(
                         modifier = Modifier.padding(start = 22.dp, top = 4.dp, bottom = 12.dp))
                     if (queueTracks.isEmpty()) {
                         Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.QueueMusic, null, tint = secondary, modifier = Modifier.size(34.dp))
+                            Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = secondary, modifier = Modifier.size(34.dp))
                             Spacer(Modifier.height(10.dp))
                             Text("Your queue is empty", color = foreground, fontWeight = FontWeight.SemiBold)
                             Text("Play a song or playlist to add tracks here.", color = secondary, fontSize = 12.sp)
@@ -1422,7 +1426,7 @@ private fun LibraryScreen(
         if (selectedGroup != null && filter in listOf("Albums", "Artists", "Folders")) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = { selectedGroup = null }) {
-                    Icon(Icons.Default.ArrowBack, "Back to groups", tint = fg)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to groups", tint = fg)
                 }
                 Column(Modifier.weight(1f)) {
                     val groupTitle = when (filter) {
