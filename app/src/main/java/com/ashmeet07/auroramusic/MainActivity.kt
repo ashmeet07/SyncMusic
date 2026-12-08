@@ -42,11 +42,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val ElectricBlue = Color(0xFF009EFF)
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private var isPlaying by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
     private var repeatMode by mutableIntStateOf(C.REPEAT_MODE_OFF)
+    private var playbackPositionMs by mutableLongStateOf(0L)
     private var permissionGranted by mutableStateOf(false)
 
     private val permissionLauncher =
@@ -114,6 +117,12 @@ class MainActivity : ComponentActivity() {
                 tracks.firstOrNull { it.uri == playingUri }?.let { currentTrack = it }
             }
         })
+        lifecycleScope.launch {
+            while (true) {
+                playbackPositionMs = player.currentPosition.coerceAtLeast(0L)
+                delay(500)
+            }
+        }
         permissionGranted = hasAudioPermission()
         setContent {
             SyncMusicApp(
@@ -123,6 +132,8 @@ class MainActivity : ComponentActivity() {
                 isPlaying = isPlaying,
                 shuffleEnabled = shuffleEnabled,
                 repeatMode = repeatMode,
+                playbackPositionMs = playbackPositionMs,
+                onSeekTo = { player.seekTo(it) },
                 onToggleShuffle = {
                     shuffleEnabled = !shuffleEnabled
                     player.shuffleModeEnabled = shuffleEnabled
@@ -256,6 +267,8 @@ private fun SyncMusicApp(
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
     repeatMode: Int,
+    playbackPositionMs: Long,
+    onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onScan: () -> Unit,
@@ -549,6 +562,8 @@ private fun SyncMusicApp(
                         onPrevious = onPrevious,
                         shuffleEnabled = shuffleEnabled,
                         repeatMode = repeatMode,
+                        playbackPositionMs = playbackPositionMs,
+                        onSeekTo = onSeekTo,
                         onToggleShuffle = onToggleShuffle,
                         onCycleRepeat = onCycleRepeat
                     )
@@ -954,13 +969,15 @@ private fun PlayerBar(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit
 ) {
-    Row(
+    val safeDuration = track.duration.coerceAtLeast(1L)
+    val progress = (playbackPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    Column(
         Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF10283A), MaterialTheme.colorScheme.surface)))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
                 .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
@@ -997,6 +1014,20 @@ private fun PlayerBar(
                 tint = if (repeatMode == C.REPEAT_MODE_OFF) MutedText else BrightCyan,
                 modifier = Modifier.size(18.dp)
             )
+        }
+        Slider(
+            value = progress,
+            onValueChange = { onSeekTo((it * safeDuration).toLong()) },
+            modifier = Modifier.fillMaxWidth().height(20.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = ElectricBlue,
+                activeTrackColor = BrightCyan,
+                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+            )
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatDuration(playbackPositionMs), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+            Text(formatDuration(track.duration), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
         }
     }
 }
