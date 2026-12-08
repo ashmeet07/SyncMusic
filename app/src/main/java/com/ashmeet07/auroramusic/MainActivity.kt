@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
     private var repeatModeState by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     private var lyricLines by mutableStateOf<List<LyricLine>>(emptyList())
     private var plainLyrics by mutableStateOf("")
+    private var lyricsForTrackId: Long? = null
     private var visualizerBars by mutableStateOf(List(28) { 0f })
     private var audioVisualizer: Visualizer? = null
     private var eqEnabled by mutableStateOf(false)
@@ -140,8 +141,16 @@ class MainActivity : ComponentActivity() {
     private val lyricsPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             try { contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-            getSharedPreferences("aurora_library", MODE_PRIVATE).edit().putString("lyrics_uri", it.toString()).apply()
-            loadLyrics(it)
+            val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
+            val trackId = currentTrack?.id
+            if (trackId != null) {
+                val mappings = runCatching { JSONObject(prefs.getString("lyrics_uris", "{}") ?: "{}") }.getOrDefault(JSONObject())
+                mappings.put(trackId.toString(), it.toString())
+                prefs.edit().putString("lyrics_uris", mappings.toString()).apply()
+            } else {
+                prefs.edit().putString("lyrics_uri", it.toString()).apply()
+            }
+            loadLyrics(it, trackId)
         }
     }
     private val backupPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -158,6 +167,7 @@ class MainActivity : ComponentActivity() {
                 .put("eqLevels", prefs.getString("eq_levels", ""))
                 .put("eqEnabled", prefs.getBoolean("eq_enabled", false))
                 .put("lyricsUri", prefs.getString("lyrics_uri", ""))
+                .put("lyricsUris", prefs.getString("lyrics_uris", "{}"))
                 .put("musicFolder", prefs.getString("music_folder", ""))
                 .put("metadataOverrides", prefs.getString("metadata_overrides", "{}"))
             try {
@@ -199,6 +209,7 @@ class MainActivity : ComponentActivity() {
                     .putString("eq_levels", backup.optString("eqLevels", ""))
                     .putBoolean("eq_enabled", eqEnabled)
                     .putString("lyrics_uri", backup.optString("lyricsUri", "").takeIf { it.isNotBlank() })
+                    .putString("lyrics_uris", backup.optString("lyricsUris", "{}"))
                     .putString("music_folder", backup.optString("musicFolder", "").takeIf { it.isNotBlank() })
                     .putString("metadata_overrides", backup.optString("metadataOverrides", "{}"))
                     .apply()
@@ -372,6 +383,7 @@ class MainActivity : ComponentActivity() {
                         val uri = mediaItem?.localConfiguration?.uri ?: return
                         currentTrack = queueTracks.firstOrNull { it.uri == uri } ?: tracks.firstOrNull { it.uri == uri }
                         currentPosition = player?.currentPosition ?: 0L
+                        loadLyricsForTrack(currentTrack)
                     }
                 })
                 pendingTrack?.let { playTrack(it, resetQueue = false) }
@@ -621,6 +633,7 @@ class MainActivity : ComponentActivity() {
             val currentUri = controller.currentMediaItem?.localConfiguration?.uri
             currentTrack = tracks.firstOrNull { it.uri == currentUri } ?: currentTrack
             currentPosition = controller.currentPosition.coerceAtLeast(0L)
+            loadLyricsForTrack(currentTrack)
         }
     }
 
@@ -684,7 +697,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun loadLyrics(uri: Uri) {
+    private fun loadLyricsForTrack(track: Track?) {
+        val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
+        val mappings = runCatching { JSONObject(prefs.getString("lyrics_uris", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val uriString = track?.let { mappings.optString(it.id.toString()).takeIf(String::isNotBlank) }
+            ?: prefs.getString("lyrics_uri", null)
+        if (track?.id == lyricsForTrackId && uriString != null) return
+        if (uriString.isNullOrBlank()) {
+            lyricsJob?.cancel()
+            lyricsForTrackId = track?.id
+            lyricLines = emptyList()
+            plainLyrics = ""
+        } else {
+            loadLyrics(Uri.parse(uriString), track?.id)
+        }
+    }
+
+    private fun loadLyrics(uri: Uri, trackId: Long? = null) {
+        lyricsForTrackId = trackId
+        lyricLines = emptyList()
+        plainLyrics = ""
         lyricsJob?.cancel()
         lyricsJob = lifecycleScope.launch {
             val content = try {
