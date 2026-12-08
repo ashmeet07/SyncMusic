@@ -121,7 +121,7 @@ class PlaybackService : MediaSessionService() {
         val player = primaryPlayer ?: return
         val preferences = getSharedPreferences("aurora_library", MODE_PRIVATE)
         val sleepDeadline = preferences.getLong("sleep_timer_deadline", 0L)
-        if (sleepDeadline > 0L && SystemClock.elapsedRealtime() >= sleepDeadline) {
+        if (sleepDeadline > 0L && System.currentTimeMillis() >= sleepDeadline) {
             preferences.edit().putLong("sleep_timer_deadline", 0L).apply()
             player.pause()
             transitionPlayer?.pause()
