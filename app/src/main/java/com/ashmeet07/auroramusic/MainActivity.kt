@@ -1213,7 +1213,7 @@ private fun LibraryScreen(
         Spacer(Modifier.height(15.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("All", "Favorites", "Albums", "Artists", "Folders").forEach { option ->
-                FilterChip(selected = filter == option, onClick = { onFilter(option) }, label = { Text(option) })
+                FilterChip(selected = filter == option, onClick = { selectedGroup = null; onFilter(option) }, label = { Text(option) })
             }
         }
         Spacer(Modifier.height(8.dp))
