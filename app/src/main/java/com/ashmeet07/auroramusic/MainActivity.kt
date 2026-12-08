@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.media.audiofx.Visualizer
-import android.media.audiofx.Equalizer
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -107,7 +106,7 @@ class MainActivity : ComponentActivity() {
     private var plainLyrics by mutableStateOf("")
     private var visualizerBars by mutableStateOf(List(28) { 0f })
     private var audioVisualizer: Visualizer? = null
-    private var equalizer: Equalizer? = null
+    private var eqEnabled by mutableStateOf(false)
     private var eqBandLevels by mutableStateOf<List<Int>>(emptyList())
     private var eqBandLabels by mutableStateOf<List<String>>(emptyList())
     private var eqMin by mutableIntStateOf(-1500)
@@ -181,6 +180,7 @@ class MainActivity : ComponentActivity() {
                 val restoredPlaylists = backup.optString("playlists", "[]")
                 val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
                 playbackSpeed = backup.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
+                eqEnabled = backup.optBoolean("eq_enabled", false)
                 playCount = backup.optInt("playCount", 0).coerceAtLeast(0)
                 appIconStyle = if (backup.optString("appIconStyle", "dark") == "teal") "teal" else "dark"
                 fadeTransitionEnabled = backup.optBoolean("fadeTransition", false)
@@ -287,44 +287,38 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openSystemEqualizer() {
-        val sessionId = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("audio_session_id", 0)
+        val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
+        val sessionId = prefs.getInt("audio_session_id", 0)
         if (sessionId == 0) {
             android.widget.Toast.makeText(this, "Start playback before opening the equalizer", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        runCatching {
-            equalizer?.release()
-            equalizer = null
-            eqBandLevels = emptyList()
-            eqBandLabels = emptyList()
-            val effect = Equalizer(0, sessionId)
-            val range = effect.bandLevelRange
-            eqMin = range[0].toInt()
-            eqMax = range[1].toInt()
-            val saved = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("eq_levels", null)
-                ?.split(",")?.mapNotNull { it.toIntOrNull() }
-            eqBandLabels = (0 until effect.numberOfBands.toInt()).map { band ->
-                val hz = effect.getCenterFreq(band.toShort()) / 1000
-                if (hz >= 1000) "${hz / 1000f} kHz" else "${hz} Hz"
-            }
-            eqBandLevels = (0 until effect.numberOfBands.toInt()).map { band ->
-                (saved?.getOrNull(band) ?: effect.getBandLevel(band.toShort()).toInt()).coerceIn(eqMin, eqMax)
-            }
-            effect.enabled = true
-            eqBandLevels.forEachIndexed { band, level -> effect.setBandLevel(band.toShort(), level.toShort()) }
-            equalizer = effect
-        }.onFailure {
-            equalizer = null
-            eqBandLevels = emptyList()
-            eqBandLabels = emptyList()
+        val count = prefs.getInt("eq_band_count", 0)
+        if (count <= 0) {
             android.widget.Toast.makeText(this, "In-app equalizer is unavailable on this device", android.widget.Toast.LENGTH_LONG).show()
+            return
         }
+        eqMin = prefs.getInt("eq_min", -1500)
+        eqMax = prefs.getInt("eq_max", 1500)
+        eqBandLabels = prefs.getString("eq_band_labels", "").orEmpty()
+            .split("|").filter { it.isNotBlank() }
+        val saved = prefs.getString("eq_levels", null)?.split(",")?.mapNotNull { it.toIntOrNull() }
+        eqBandLevels = (0 until count).map { band ->
+            (saved?.getOrNull(band) ?: 0).coerceIn(eqMin, eqMax)
+        }
+        eqEnabled = true
+        prefs.edit().putBoolean("eq_enabled", true).apply()
+    }
+
+    private fun setEqualizerEnabled(enabled: Boolean) {
+        eqEnabled = enabled
+        getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
+            .putBoolean("eq_enabled", enabled).apply()
     }
 
     private fun setEqualizerBand(band: Int, level: Int) {
         if (band !in eqBandLevels.indices) return
         val safeLevel = level.coerceIn(eqMin, eqMax)
-        runCatching { equalizer?.setBandLevel(band.toShort(), safeLevel.toShort()) }
         eqBandLevels = eqBandLevels.toMutableList().also { it[band] = safeLevel }
         getSharedPreferences("aurora_library", MODE_PRIVATE).edit()
             .putString("eq_levels", eqBandLevels.joinToString(",")).apply()
