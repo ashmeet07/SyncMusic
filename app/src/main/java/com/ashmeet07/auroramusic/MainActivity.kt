@@ -350,7 +350,6 @@ class MainActivity : ComponentActivity() {
                         mainHandler.removeCallbacks(progressTask)
                         if (playing) mainHandler.post(progressTask) else {
                             currentPosition = player?.currentPosition ?: currentPosition
-                            stopAudioVisualizer()
                         }
                     }
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
