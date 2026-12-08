@@ -1,6 +1,7 @@
 package com.ashmeet07.auroramusic
 
 import android.Manifest
+import android.app.Activity
 import android.content.ContentUris
 import android.content.ComponentName
 import android.content.Context
@@ -49,12 +50,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
 import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -359,6 +363,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture?.addListener({
@@ -734,6 +739,7 @@ private fun AuroraApp(
     onRestore: () -> Unit
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     var dark by remember { mutableStateOf(context.getSharedPreferences("aurora_library", Context.MODE_PRIVATE).getBoolean("theme_dark", true)) }
     var destination by remember { mutableStateOf(Destination.HOME) }
     var query by remember { mutableStateOf("") }
@@ -747,6 +753,12 @@ private fun AuroraApp(
     val divider = if (dark) Color(0xFF262626) else Color(0xFFEAEAEA)
     val accent = if (dark) AuroraTeal else Color(0xFF176B62)
 
+    SideEffect {
+        (view.context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark
+        }
+    }
+
     MaterialTheme(colorScheme = if (dark) darkColorScheme(
         background = bg, surface = surface, primary = Color.White,
         onBackground = foreground, onSurface = foreground
@@ -754,7 +766,7 @@ private fun AuroraApp(
         background = bg, surface = surface, primary = Color.Black,
         onBackground = foreground, onSurface = foreground
     )) {
-        Surface(Modifier.fillMaxSize(), color = bg) {
+        Surface(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = bg) {
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     Header(
