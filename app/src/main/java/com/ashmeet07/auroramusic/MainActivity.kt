@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private var pendingTrack: Track? = null
     private val tracks = mutableStateListOf<Track>()
     private val queueTracks = mutableStateListOf<Track>()
+    private val mediaItemCache = mutableMapOf<Long, MediaItem>()
     private val favoriteIds = mutableStateListOf<Long>()
     private var currentTrack by mutableStateOf<Track?>(null)
     private var isPlaying by mutableStateOf(false)
@@ -574,6 +575,8 @@ class MainActivity : ComponentActivity() {
         val updatedTrack = tracks.firstOrNull { it.id == trackId }?.copy(
             title = safeTitle, artist = safeArtist, album = safeAlbum
         ) ?: return
+        val updatedMediaItem = buildMediaItem(updatedTrack)
+        mediaItemCache[trackId] = updatedMediaItem
         tracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { tracks[it] = updatedTrack }
         queueTracks.indexOfFirst { it.id == trackId }.takeIf { it >= 0 }?.let { queueTracks[it] = updatedTrack }
         if (currentTrack?.id == trackId) currentTrack = updatedTrack
@@ -581,7 +584,7 @@ class MainActivity : ComponentActivity() {
             player?.let { controller ->
                 for (index in 0 until controller.mediaItemCount) {
                     if (controller.getMediaItemAt(index).localConfiguration?.uri == updatedTrack.uri) {
-                        controller.replaceMediaItem(index, mediaItemFor(updatedTrack))
+                        controller.replaceMediaItem(index, updatedMediaItem)
                     }
                 }
             }
@@ -603,12 +606,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun mediaItemFor(track: Track): MediaItem {
+    private fun buildMediaItem(track: Track): MediaItem {
         val metadata = MediaMetadata.Builder()
             .setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
             .setArtworkUri(track.artworkUri).build()
         return MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build()
     }
+
+    private fun mediaItemFor(track: Track): MediaItem =
+        mediaItemCache.getOrPut(track.id) { buildMediaItem(track) }
 
     private fun playTrack(track: Track, resetQueue: Boolean = true) {
         if (resetQueue) {
