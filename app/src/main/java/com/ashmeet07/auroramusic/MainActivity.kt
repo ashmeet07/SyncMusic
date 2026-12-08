@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.launch
@@ -77,6 +81,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         player = ExoPlayer.Builder(this).build()
         permissionGranted = hasAudioPermission()
         setContent {
@@ -260,15 +271,33 @@ private fun SyncMusicApp(
         onBackground = MainText,
         onSurface = MainText
     )) {
-        Box(Modifier.fillMaxSize().background(Ink)) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
+            val horizontalPadding = when {
+                maxWidth < 360.dp -> 14.dp
+                maxWidth >= 600.dp -> 32.dp
+                else -> 20.dp
+            }
+            val compactHeight = maxHeight < 700.dp
             Column(
-                Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 12.dp)
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp)
+                    .align(Alignment.TopCenter)
+                    .imePadding()
+                    .padding(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        top = if (compactHeight) 10.dp else 16.dp,
+                        bottom = 10.dp
+                    )
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        modifier = Modifier.weight(1f).height(54.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp),
                         placeholder = { Text("Search songs, artists, albums", color = MutedText, fontSize = 13.sp) },
@@ -300,7 +329,7 @@ private fun SyncMusicApp(
                     }
                 }
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(if (compactHeight) 14.dp else 22.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -763,15 +792,19 @@ private fun AlphabetRail(onLetter: (Char) -> Unit) {
         verticalArrangement = Arrangement.SpaceEvenly
     ) {
         ('A'..'Z').forEach { letter ->
-            Text(
-                letter.toString(),
-                color = ElectricBlue,
-                fontSize = 8.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable { onLetter(letter) }
-            )
+            Box(
+                Modifier.weight(1f).fillMaxWidth().clickable { onLetter(letter) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(letter.toString(), color = ElectricBlue, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
-        Text("#", color = SignalOrange, fontSize = 8.sp, modifier = Modifier.clickable { onLetter('#') })
+        Box(
+            Modifier.weight(1f).fillMaxWidth().clickable { onLetter('#') },
+            contentAlignment = Alignment.Center
+        ) {
+            Text("#", color = SignalOrange, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
