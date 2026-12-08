@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
                 val prefs = getSharedPreferences("aurora_library", MODE_PRIVATE)
                 playbackSpeed = backup.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.5f, 2f)
                 playCount = backup.optInt("playCount", 0).coerceAtLeast(0)
-                appIconStyle = backup.optString("appIconStyle", "dark")
+                appIconStyle = if (backup.optString("appIconStyle", "dark") == "teal") "teal" else "dark"
                 fadeTransitionEnabled = backup.optBoolean("fadeTransition", false)
                 favoriteIds.clear()
                 favoriteIds.addAll(restoredFavorites)
@@ -280,7 +280,7 @@ class MainActivity : ComponentActivity() {
     private fun applyLauncherIcon(style: String) {
         val dark = ComponentName(this, "$packageName.AuroraDarkIcon")
         val teal = ComponentName(this, "$packageName.AuroraTealIcon")
-        val enableDark = if (style == "dark") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        val enableDark = if (style != "teal") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         val enableTeal = if (style == "teal") PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         packageManager.setComponentEnabledSetting(dark, enableDark, PackageManager.DONT_KILL_APP)
         packageManager.setComponentEnabledSetting(teal, enableTeal, PackageManager.DONT_KILL_APP)
@@ -376,7 +376,7 @@ class MainActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
         playbackSpeed = getSharedPreferences("aurora_library", MODE_PRIVATE).getFloat("playback_speed", 1f)
         fadeTransitionEnabled = getSharedPreferences("aurora_library", MODE_PRIVATE).getBoolean("fade_transition", false)
-        appIconStyle = getSharedPreferences("aurora_library", MODE_PRIVATE).getString("app_icon_style", "dark") ?: "dark"
+        appIconStyle = if (getSharedPreferences("aurora_library", MODE_PRIVATE).getString("app_icon_style", "dark") == "teal") "teal" else "dark"
         spatialAudioStatus = readSpatialAudioStatus()
         applyLauncherIcon(appIconStyle)
         playCount = getSharedPreferences("aurora_library", MODE_PRIVATE).getInt("play_count", 0)
