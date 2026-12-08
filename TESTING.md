@@ -1,6 +1,6 @@
 # SyncMusic device QA checklist
 
-Run this checklist on the target Android phone after installing `SyncMusic.apk`. CI compilation is not a substitute for real audio-device testing.
+Run this checklist on the target Android phone after installing `MusicPlayer.apk`. CI compilation is not a substitute for real audio-device testing.
 
 ## First launch and layout
 - [ ] Grant audio/media permission and verify the library populates.
