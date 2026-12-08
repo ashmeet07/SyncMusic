@@ -37,7 +37,8 @@ class PlaybackService : MediaSessionService() {
     private val ticker = object : Runnable {
         override fun run() {
             updateCrossfade()
-            handler.postDelayed(this, 50L)
+            val active = primaryPlayer?.isPlaying == true || crossfadeActive
+            handler.postDelayed(this, if (active) 50L else 500L)
         }
     }
 
@@ -126,10 +127,12 @@ class PlaybackService : MediaSessionService() {
             pauseAtEndEnabled = canCrossfade
         }
 
-        if (!canCrossfade || !player.isPlaying || handoffActive) {
-            if (!canCrossfade && crossfadeActive) cancelCrossfade()
+        if (!canCrossfade) {
+            if (crossfadeActive) cancelCrossfade()
+            else if (preparedNextIndex != C.INDEX_UNSET) clearTransitionPlayer()
             return
         }
+        if (!player.isPlaying || handoffActive) return
 
         if (!crossfadeActive) {
             prepareNextItem()
