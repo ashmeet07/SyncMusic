@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -749,7 +751,14 @@ private fun TrackRow(
 @Composable
 private fun AlphabetRail(onLetter: (Char) -> Unit) {
     Column(
-        Modifier.width(20.dp).fillMaxHeight().padding(start = 3.dp),
+        Modifier.width(24.dp).fillMaxHeight().padding(start = 3.dp).pointerInput(onLetter) {
+            detectDragGestures { change, _ ->
+                val fraction = (change.position.y / size.height).coerceIn(0f, 0.999f)
+                val index = (fraction * 27).toInt()
+                onLetter(if (index >= 26) '#' else ('A'.code + index).toChar())
+                change.consume()
+            }
+        },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly
     ) {
