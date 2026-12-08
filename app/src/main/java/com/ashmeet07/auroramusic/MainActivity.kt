@@ -41,6 +41,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -916,6 +917,7 @@ private fun FullPlayerScreen(
 private fun Header(
     dark: Boolean, foreground: Color, secondary: Color, onTheme: () -> Unit, onScan: () -> Unit
 ) {
+    val themeIconRotation by animateFloatAsState(if (dark) 0f else 180f, animationSpec = tween(350), label = "theme icon rotation")
     Row(
         Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 20.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -931,7 +933,7 @@ private fun Header(
         IconButton(onClick = onScan) { Icon(Icons.Default.Refresh, "Rescan library", tint = secondary) }
         IconButton(onClick = onTheme) {
             Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                "Toggle appearance", tint = foreground)
+                "Toggle appearance", tint = foreground, modifier = Modifier.graphicsLayer { rotationZ = themeIconRotation })
         }
     }
 }
