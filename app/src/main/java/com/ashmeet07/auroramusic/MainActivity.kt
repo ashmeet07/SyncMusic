@@ -497,6 +497,11 @@ class MainActivity : ComponentActivity() {
                 plainLyrics = plainLyrics,
                 selectedMusicFolder = selectedMusicFolder,
                 onChooseFolder = { folderPicker.launch(null) },
+                onClearFolder = {
+                    selectedMusicFolder = null
+                    getSharedPreferences("aurora_library", MODE_PRIVATE).edit().remove("music_folder").apply()
+                    if (hasAudioPermission()) scanMusic()
+                },
                 onEqualizer = { openSystemEqualizer() },
                 onLyrics = { lyricsPicker.launch(arrayOf("text/*", "application/octet-stream")) },
                 onBackup = { backupPicker.launch("aurora-backup.json") },
@@ -811,6 +816,7 @@ private fun AuroraApp(
     onMoveQueueItem: (Int, Int) -> Unit, onRemoveQueueItem: (Int) -> Unit,
     selectedMusicFolder: String?,
     onChooseFolder: () -> Unit,
+    onClearFolder: () -> Unit,
     onEqualizer: () -> Unit,
     onLyrics: () -> Unit,
     onBackup: () -> Unit,
@@ -888,7 +894,7 @@ private fun AuroraApp(
                             fadeTransitionEnabled, onFadeTransitionChange,
                             eqBandLevels, eqBandLabels, eqMin, eqMax, onEqBandChange, eqEnabled, onEqEnabledChange,
                             if (lyricLines.isNotEmpty()) "Synchronized LRC lyrics loaded" else if (plainLyrics.isNotBlank()) "Text lyrics loaded" else "Choose a local lyrics file",
-                            selectedMusicFolder, onChooseFolder, onEqualizer, onLyrics, onBackup, onRestore
+                            selectedMusicFolder, onChooseFolder, onClearFolder, onEqualizer, onLyrics, onBackup, onRestore
                         )
                     }
                 }
@@ -1387,6 +1393,7 @@ private fun PlaylistsScreen(
     var showCreate by remember { mutableStateOf(false) }
     var editingPlaylist by remember { mutableStateOf<MusicPlaylist?>(null) }
     var playlistName by remember { mutableStateOf("") }
+    var playlistError by remember { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     val trackMap = remember(tracks.toList()) { tracks.associateBy { it.id } }
 
@@ -1397,6 +1404,7 @@ private fun PlaylistsScreen(
         Surface(color = surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable {
             editingPlaylist = null
             playlistName = ""
+            playlistError = null
             selectedIds = emptySet()
             showCreate = true
         }) {
@@ -1439,6 +1447,7 @@ private fun PlaylistsScreen(
                                 IconButton(onClick = {
                                     editingPlaylist = playlist
                                     playlistName = playlist.name
+                                    playlistError = null
                                     selectedIds = playlist.trackIds.toSet()
                                     showCreate = true
                                 }) { Icon(Icons.Default.Edit, "Edit playlist", tint = muted) }
@@ -1484,8 +1493,9 @@ private fun PlaylistsScreen(
             title = { Text(if (editingPlaylist == null) "New playlist" else "Edit playlist") },
             text = {
                 Column {
-                    OutlinedTextField(value = playlistName, onValueChange = { playlistName = it },
+                    OutlinedTextField(value = playlistName, onValueChange = { playlistName = it; playlistError = null },
                         label = { Text("Playlist name") }, singleLine = true)
+                    playlistError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     Spacer(Modifier.height(10.dp))
                     Text("Select songs", fontWeight = FontWeight.SemiBold)
                     LazyColumn(Modifier.heightIn(max = 260.dp)) {
@@ -1516,7 +1526,10 @@ private fun PlaylistsScreen(
                             savePlaylists(context, playlists)
                             expandedPlaylists = expandedPlaylists + name
                             editingPlaylist = null
+                            playlistError = null
                             showCreate = false
+                        } else {
+                            playlistError = "A playlist with this name already exists."
                         }
                     }
                 }, enabled = playlistName.isNotBlank()) { Text(if (editingPlaylist == null) "Create" else "Save") }
@@ -1560,7 +1573,7 @@ private fun SettingsScreen(
     eqBandLevels: List<Int>, eqBandLabels: List<String>, eqMin: Int, eqMax: Int,
     onEqBandChange: (Int, Int) -> Unit, eqEnabled: Boolean, onEqEnabledChange: (Boolean) -> Unit,
     lyricsStatus: String,
-    selectedMusicFolder: String?, onChooseFolder: () -> Unit,
+    selectedMusicFolder: String?, onChooseFolder: () -> Unit, onClearFolder: () -> Unit,
     onEqualizer: () -> Unit, onLyrics: () -> Unit, onBackup: () -> Unit, onRestore: () -> Unit
  ) {
     val context = LocalContext.current
@@ -1586,7 +1599,7 @@ private fun SettingsScreen(
                 }
                 
                 SettingLine(Icons.Default.Apps, "App icon", "${if (appIconStyle == "dark") "Monochrome black" else "Aurora teal"} • Tap to switch", fg, muted, onAppIconChange)
-                SettingLine(Icons.Default.AutoAwesome, "Live visualizer", "Audio-reactive spectrum • Tap to open", fg, muted) { showVisualizerDialog = true; onVisualizer() }
+                SettingLine(Icons.Default.AutoAwesome, "Live visualizer", "Real-time waveform from the playing track • Tap to open", fg, muted) { showVisualizerDialog = true; onVisualizer() }
             }
             Spacer(Modifier.height(14.dp))
             SettingsGroup("PLAYBACK", surface, fg, muted) {
@@ -1616,6 +1629,9 @@ private fun SettingsScreen(
             Spacer(Modifier.height(14.dp))
             SettingsGroup("LIBRARY & PRIVACY", surface, fg, muted) {
                 SettingLine(Icons.Default.Folder, "Music folders", selectedMusicFolder?.substringAfterLast(":")?.ifBlank { "All music folders" } ?: "Choose a music folder", fg, muted, onChooseFolder)
+                if (selectedMusicFolder != null) {
+                    SettingLine(Icons.Default.FolderOff, "Use all folders", "Remove the selected folder filter", fg, muted, onClearFolder)
+                }
                 SettingLine(Icons.Default.Lyrics, "Lyrics", lyricsStatus, fg, muted, onLyrics)
                 SettingLine(Icons.Default.BarChart, "Listening statistics", "$playCount play actions recorded on this device", fg, muted) { showStatsDialog = true }
                 SettingLine(Icons.Default.Backup, "Export backup", "Save favorites, playlists and settings", fg, muted, onBackup)
