@@ -167,8 +167,13 @@ class MainActivity : ComponentActivity() {
                 .put("lyricsUri", prefs.getString("lyrics_uri", ""))
                 .put("musicFolder", prefs.getString("music_folder", ""))
                 .put("metadataOverrides", prefs.getString("metadata_overrides", "{}"))
-            contentResolver.openOutputStream(it)?.bufferedWriter()?.use { writer -> writer.write(backup.toString(2)) }
-            android.widget.Toast.makeText(this, "Aurora backup exported", android.widget.Toast.LENGTH_SHORT).show()
+            try {
+                val output = contentResolver.openOutputStream(it) ?: throw IllegalStateException("Unable to create backup file")
+                output.bufferedWriter().use { writer -> writer.write(backup.toString(2)) }
+                android.widget.Toast.makeText(this, "Aurora backup exported", android.widget.Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(this, "Backup export failed", android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
 
