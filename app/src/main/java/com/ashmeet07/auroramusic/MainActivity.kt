@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
             selectedFolderUri = Uri.parse(saved)
             selectedFolderName = getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE).getString("music_folder_name", "Selected folder")
         }
-        permissionGranted = hasAudioPermission()
+        permissionGranted = hasAudioPermission() || selectedFolderUri != null
         setContent {
             SyncMusicApp(
                 tracks = tracks,
@@ -228,7 +228,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestOrScan() {
-        if (hasAudioPermission()) {
+        if (selectedFolderUri != null || hasAudioPermission()) {
             permissionGranted = true
             scanMusic()
         } else {
@@ -580,7 +580,7 @@ private fun SyncMusicApp(
                 ) {
                     Row(
                         Modifier.weight(1f).height(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                             .clip(RoundedCornerShape(50))
                             .background(RaisedInk.copy(alpha = if (darkTheme) 0.82f else 0.86f))
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -707,7 +707,7 @@ private fun SyncMusicApp(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
-                                        Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                                        Modifier .size(48.dp).clip(RoundedCornerShape(20.dp))
                                             .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -1048,7 +1048,7 @@ private fun TrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.size(48.dp).clip(RoundedCornerShape(19.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(
@@ -1235,7 +1235,7 @@ private fun PlayerBar(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp, bottom = 2.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 26.dp, bottomEnd = 26.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(
@@ -1245,7 +1245,7 @@ private fun PlayerBar(
                         )
                     )
                 )
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             if (wideLayout) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1365,8 +1365,8 @@ private fun TrackNowPlayingInfo(track: Track, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(42.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
             contentAlignment = Alignment.Center
         ) {
