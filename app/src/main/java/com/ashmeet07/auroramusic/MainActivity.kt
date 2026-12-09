@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
     private val playbackPositionMs = mutableLongStateOf(0L)
     private var permissionGranted by mutableStateOf(false)
     private var isScanning = false
+    private var scanAgainAfterCurrent = false
     private var isLibraryLoading by mutableStateOf(false)
     private var libraryError by mutableStateOf<String?>(null)
     private var selectedFolderUri by mutableStateOf<Uri?>(null)
@@ -240,7 +241,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun scanMusic() {
-        if (isScanning) return
+        if (isScanning) { scanAgainAfterCurrent = true; return }
         selectedFolderUri?.let { scanSelectedFolder(it); return }
         isScanning = true
         isLibraryLoading = true
@@ -297,13 +298,17 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.Main) {
                     isScanning = false
                     isLibraryLoading = false
+                    if (scanAgainAfterCurrent) {
+                        scanAgainAfterCurrent = false
+                        scanMusic()
+                    }
                 }
             }
         }
     }
 
     private fun scanSelectedFolder(treeUri: Uri) {
-        if (isScanning) return
+        if (isScanning) { scanAgainAfterCurrent = true; return }
         isScanning = true
         isLibraryLoading = true
         libraryError = null
@@ -351,6 +356,8 @@ class MainActivity : ComponentActivity() {
                     libraryError = "Folder access expired. Choose the music folder again."
                     selectedFolderUri = null
                     selectedFolderName = null
+                    getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE).edit()
+                        .remove("music_folder_uri").remove("music_folder_name").apply()
                 }
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
@@ -463,7 +470,6 @@ private fun SyncMusicApp(
     var playlistTrack by remember { mutableStateOf<Track?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
-    val showSplash = false
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
