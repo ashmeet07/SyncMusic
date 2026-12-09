@@ -43,6 +43,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -660,7 +661,7 @@ private fun SyncMusicApp(
                         )
                         Text(
                             when (selectedView) {
-                                LibraryView.ALL -> "${tracks.size} songs on this device"
+                                LibraryView.ALL -> "${tracks.size} songs ${selectedFolderName?.let { "in $it" } ?: "on this device"}"
                                 LibraryView.FAVORITES -> "${visibleTracks.size} saved tracks"
                                 LibraryView.PLAYLISTS -> if (selectedPlaylist == null)
                                     "${playlistNames.size} playlists" else "${visibleTracks.size} tracks"
@@ -702,8 +703,10 @@ private fun SyncMusicApp(
                         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (landscape) 20.dp else 110.dp)) {
                             items(playlistNames, key = { it }) { name ->
                                 Row(
-                                    Modifier.fillMaxWidth().clickable { selectedPlaylist = name }
-                                        .padding(vertical = 14.dp),
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                                        .background(RaisedInk.copy(alpha = 0.42f))
+                                        .clickable { selectedPlaylist = name }
+                                        .padding(horizontal = 12.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
@@ -1044,7 +1047,11 @@ private fun TrackRow(
     onMore: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 7.dp),
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1234,8 +1241,10 @@ private fun PlayerBar(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 2.dp)
-                .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 26.dp, bottomEnd = 26.dp))
+                .padding(horizontal = 2.dp)
+                .padding(top = 8.dp, bottom = 6.dp)
+                .shadow(16.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 28.dp, bottomEnd = 28.dp))
+                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 28.dp, bottomEnd = 28.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(
