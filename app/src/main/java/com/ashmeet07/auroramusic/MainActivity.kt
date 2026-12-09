@@ -13,6 +13,14 @@ import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.TextStyle
@@ -41,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -85,6 +94,7 @@ class MainActivity : ComponentActivity() {
     private val playbackPositionMs = mutableLongStateOf(0L)
     private var permissionGranted by mutableStateOf(false)
     private var isScanning = false
+    private var isLibraryLoading by mutableStateOf(false)
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -137,6 +147,7 @@ class MainActivity : ComponentActivity() {
             SyncMusicApp(
                 tracks = tracks,
                 queuedTracks = queuedTracks,
+                isLibraryLoading = isLibraryLoading,
                 currentTrack = currentTrack,
                 isPlaying = isPlaying,
                 shuffleEnabled = shuffleEnabled,
@@ -187,6 +198,7 @@ class MainActivity : ComponentActivity() {
     private fun scanMusic() {
         if (isScanning) return
         isScanning = true
+        isLibraryLoading = true
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -225,7 +237,10 @@ class MainActivity : ComponentActivity() {
                     tracks.addAll(found)
                 }
             } finally {
-                withContext(Dispatchers.Main) { isScanning = false }
+                withContext(Dispatchers.Main) {
+                    isScanning = false
+                    isLibraryLoading = false
+                }
             }
         }
     }
@@ -282,6 +297,7 @@ class MainActivity : ComponentActivity() {
 private fun SyncMusicApp(
     tracks: List<Track>,
     queuedTracks: List<Track>,
+    isLibraryLoading: Boolean,
     currentTrack: Track?,
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
@@ -309,6 +325,11 @@ private fun SyncMusicApp(
     var playlistTrack by remember { mutableStateOf<Track?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
+    var showSplash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1450L)
+        showSplash = false
+    }
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
@@ -618,8 +639,14 @@ private fun SyncMusicApp(
                     }
                 }
 
-                if (currentTrack != null) {
+                AnimatedVisibility(
+                    visible = currentTrack != null,
+                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                    exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                ) {
+                    currentTrack?.let { activeTrack ->
                     PlayerBar(
+                        track = activeTrack,
                         track = currentTrack,
                         isPlaying = isPlaying,
                         onToggle = onToggle,
@@ -632,9 +659,20 @@ private fun SyncMusicApp(
                         onToggleShuffle = onToggleShuffle,
                         onCycleRepeat = onCycleRepeat
                     )
+                    }
                 }
             }
 
+            if (isLibraryLoading && tracks.isEmpty()) {
+                LibraryLoadingPopup(darkTheme = darkTheme)
+            }
+            AnimatedVisibility(
+                visible = showSplash,
+                enter = fadeIn(tween(250)) + scaleIn(initialScale = 0.97f, animationSpec = tween(250)),
+                exit = fadeOut(tween(420)) + scaleOut(targetScale = 1.03f, animationSpec = tween(420))
+            ) {
+                SyncMusicSplash(darkTheme = darkTheme, isLoading = isLibraryLoading)
+            }
         }
     }
 
@@ -1227,4 +1265,98 @@ private fun PlaybackControls(
 private fun formatDuration(ms: Long): String {
     val total = ms / 1000
     return "%d:%02d".format(total / 60, total % 60)
+}
+
+
+@Composable
+private fun SyncMusicSplash(darkTheme: Boolean, isLoading: Boolean) {
+    val background = if (darkTheme) Color(0xFF000000) else Color(0xFFF2EBDD)
+    val foreground = if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF28231B)
+    val infinite = rememberInfiniteTransition(label = "splash_equalizer")
+    val bars = (0..4).map { index ->
+        infinite.animateFloat(
+            initialValue = 0.28f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 520, delayMillis = index * 85, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "splash_bar_$index"
+        ).value
+    }
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.radialGradient(
+                colors = if (darkTheme) listOf(Color(0xFF10212B), background, background)
+                else listOf(Color(0xFFFFF9ED), background, background),
+                radius = 900f
+            )
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(94.dp).clip(RoundedCornerShape(30.dp))
+                    .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.GraphicEq, contentDescription = "SyncMusic", tint = Color(0xFF00131B), modifier = Modifier.size(54.dp))
+            }
+            Spacer(Modifier.height(22.dp))
+            Text("SyncMusic", color = foreground, fontSize = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
+            Text(
+                if (isLoading) "Finding your music" else "Your music. Your atmosphere.",
+                color = if (darkTheme) Color(0xFF9A9A9A) else Color(0xFF817767),
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 7.dp)
+            )
+            Spacer(Modifier.height(28.dp))
+            Row(
+                Modifier.height(28.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                bars.forEach { level ->
+                    Box(
+                        Modifier.width(4.dp).height((8f + level * 19f).dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(BrightCyan, ElectricBlue)))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryLoadingPopup(darkTheme: Boolean) {
+    val panel = if (darkTheme) Color(0xFF171717) else Color(0xFFFFFCF5)
+    val text = if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF28231B)
+    Dialog(onDismissRequest = {}) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                .background(
+                    Brush.linearGradient(
+                        if (darkTheme) listOf(Color(0xFF202020), panel)
+                        else listOf(Color(0xFFFFFEFA), Color(0xFFE8DFD0))
+                    )
+                )
+                .padding(horizontal = 28.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(38.dp),
+                color = ElectricBlue,
+                strokeWidth = 3.dp
+            )
+            Spacer(Modifier.height(18.dp))
+            Text("Preparing your library", color = text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Scanning music stored on this device…",
+                color = if (darkTheme) Color(0xFFAAAAAA) else Color(0xFF817767),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 7.dp)
+            )
+        }
+    }
 }
