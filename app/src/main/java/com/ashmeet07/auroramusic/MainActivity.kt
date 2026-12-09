@@ -419,16 +419,17 @@ private fun SyncMusicApp(
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Ink).windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
+            val landscape = maxWidth > maxHeight && maxWidth >= 480.dp
             val horizontalPadding = when {
                 maxWidth < 360.dp -> 14.dp
+                landscape -> 24.dp
                 maxWidth >= 600.dp -> 32.dp
                 else -> 20.dp
             }
             val compactHeight = maxHeight < 700.dp
-            val landscape = maxWidth > maxHeight
             Column(
                 Modifier
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = if (landscape) 1100.dp else 760.dp)
                     .fillMaxWidth()
                     .fillMaxHeight()
                     .align(Alignment.TopCenter)
@@ -436,8 +437,8 @@ private fun SyncMusicApp(
                     .padding(
                         start = horizontalPadding,
                         end = horizontalPadding,
-                        top = if (landscape) 7.dp else if (compactHeight) 10.dp else 16.dp,
-                        bottom = 10.dp
+                        top = if (landscape) 5.dp else if (compactHeight) 10.dp else 16.dp,
+                        bottom = if (landscape) 4.dp else 10.dp
                     )
             ) {
                 Row(
@@ -518,7 +519,7 @@ private fun SyncMusicApp(
                                 LibraryView.PLAYLISTS -> selectedPlaylist ?: "Your playlists"
                                 LibraryView.QUEUE -> "Up next"
                             },
-                            color = MainText, fontSize = if (compactHeight) 21.sp else 24.sp, fontWeight = FontWeight.Medium,
+                            color = MainText, fontSize = if (landscape || compactHeight) 21.sp else 24.sp, fontWeight = FontWeight.Medium,
                             letterSpacing = (-0.35).sp
                         )
                         Text(
@@ -551,7 +552,7 @@ private fun SyncMusicApp(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (landscape) 5.dp else 12.dp))
 
                 if (selectedView == LibraryView.PLAYLISTS && selectedPlaylist == null) {
                     if (playlistNames.isEmpty()) {
@@ -562,7 +563,7 @@ private fun SyncMusicApp(
                             onAction = { showCreatePlaylist = true }
                         )
                     } else {
-                        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 110.dp)) {
+                        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (landscape) 20.dp else 110.dp)) {
                             items(playlistNames, key = { it }) { name ->
                                 Row(
                                     Modifier.fillMaxWidth().clickable { selectedPlaylist = name }
@@ -609,7 +610,7 @@ private fun SyncMusicApp(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(bottom = if (compactHeight) 92.dp else 112.dp)
+                            contentPadding = PaddingValues(bottom = if (landscape) 20.dp else if (compactHeight) 92.dp else 112.dp)
                         ) {
                             items(visibleTracks, key = { "${selectedView.name}-${it.id}" }) { track ->
                                 TrackRow(
