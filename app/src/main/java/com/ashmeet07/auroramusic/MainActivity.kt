@@ -95,11 +95,12 @@ class MainActivity : ComponentActivity() {
     private var permissionGranted by mutableStateOf(false)
     private var isScanning = false
     private var isLibraryLoading by mutableStateOf(false)
+    private var libraryError by mutableStateOf<String?>(null)
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             permissionGranted = granted
-            if (granted) scanMusic()
+            if (granted) scanMusic() else libraryError = "Music access is required to scan audio on this device."
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         player = ExoPlayer.Builder(this).build()
+        player.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true)
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlayingNow: Boolean) {
                 isPlaying = isPlayingNow
@@ -148,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 tracks = tracks,
                 queuedTracks = queuedTracks,
                 isLibraryLoading = isLibraryLoading,
+                libraryError = libraryError,
                 currentTrack = currentTrack,
                 isPlaying = isPlaying,
                 shuffleEnabled = shuffleEnabled,
@@ -199,6 +202,7 @@ class MainActivity : ComponentActivity() {
         if (isScanning) return
         isScanning = true
         isLibraryLoading = true
+        libraryError = null
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -211,10 +215,10 @@ class MainActivity : ComponentActivity() {
                 )
                 val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
                 val found = mutableListOf<Track>()
-                contentResolver.query(
+                (contentResolver.query(
                     collection, projection, selection, null,
                     "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
-                )?.use { cursor: Cursor ->
+                ) ?: throw IllegalStateException("MediaStore returned no cursor")).use { cursor: Cursor ->
                     val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                     val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                     val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
@@ -227,7 +231,7 @@ class MainActivity : ComponentActivity() {
                             cursor.getString(titleCol) ?: "Unknown title",
                             cursor.getString(artistCol) ?: "Unknown artist",
                             cursor.getString(albumCol) ?: "Unknown album",
-                            cursor.getLong(durationCol),
+                            cursor.getLong(durationCol).coerceAtLeast(0L),
                             ContentUris.withAppendedId(collection, id)
                         )
                     }
@@ -235,6 +239,15 @@ class MainActivity : ComponentActivity() {
                 withContext(Dispatchers.Main) {
                     tracks.clear()
                     tracks.addAll(found)
+                }
+            } catch (_: SecurityException) {
+                withContext(Dispatchers.Main) {
+                    permissionGranted = false
+                    libraryError = "Music access was revoked. Allow access and try scanning again."
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    libraryError = "Couldn't scan your music library. Please try again."
                 }
             } finally {
                 withContext(Dispatchers.Main) {
@@ -247,11 +260,12 @@ class MainActivity : ComponentActivity() {
 
     private fun playTrack(track: Track) {
         currentTrack = track
-        val startIndex = tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
-        val libraryItems = tracks.map { MediaItem.fromUri(it.uri) }
-        if (libraryItems.isNotEmpty()) {
+        val startIndex = tracks.indexOfFirst { it.id == track.id }
+        if (startIndex >= 0) {
+            val libraryItems = tracks.map { MediaItem.fromUri(it.uri) }
             player.setMediaItems(libraryItems, startIndex, 0L)
         } else {
+            // The track may have been removed since the last library scan.
             player.setMediaItem(MediaItem.fromUri(track.uri))
         }
         player.shuffleModeEnabled = shuffleEnabled
@@ -262,7 +276,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun togglePlayback() {
-        if (player.isPlaying) player.pause() else if (currentTrack != null) player.play()
+        if (player.isPlaying) {
+            player.pause()
+        } else if (currentTrack != null) {
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+            player.play()
+        }
         isPlaying = player.isPlaying
     }
 
@@ -274,8 +296,6 @@ class MainActivity : ComponentActivity() {
         }
         if (player.mediaItemCount > 0 && player.hasNextMediaItem()) {
             player.seekToNextMediaItem()
-        } else if (tracks.isNotEmpty() && repeatMode == Player.REPEAT_MODE_OFF) {
-            player.seekTo(0, 0L)
         }
     }
 
@@ -298,6 +318,7 @@ private fun SyncMusicApp(
     tracks: List<Track>,
     queuedTracks: List<Track>,
     isLibraryLoading: Boolean,
+    libraryError: String?,
     currentTrack: Track?,
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
@@ -509,6 +530,9 @@ private fun SyncMusicApp(
                     }
                 }
 
+                libraryError?.let { message ->
+                    Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
                 Spacer(Modifier.height(if (landscape) 6.dp else if (compactHeight) 10.dp else 18.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
