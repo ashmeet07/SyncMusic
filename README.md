@@ -49,7 +49,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## GitHub Actions
 
-The Android workflow runs Android Lint, unit tests, and the debug APK build for pull requests targeting `main` or `master`. The generated debug APK is uploaded as the `aurora-music-debug-apk` workflow artifact.
+The Android workflow runs Android Lint, unit tests, and the debug APK build for pull requests targeting `main` or `master`. The generated debug APK is uploaded as the `syncmusic-debug-apk` workflow artifact.
 
 Open the repository's **Actions** tab, select the latest **Android APK build** run, and download the artifact after the run succeeds.
 
