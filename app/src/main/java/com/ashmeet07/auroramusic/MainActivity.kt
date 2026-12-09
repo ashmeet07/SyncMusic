@@ -758,7 +758,7 @@ private fun SyncMusicApp(
                         Row(Modifier.weight(1f)) {
                             LazyColumn(
                                 state = listState,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                                 contentPadding = PaddingValues(bottom = if (landscape) 132.dp else if (compactHeight) 216.dp else 236.dp)
                             ) {
                                 items(visibleTracks, key = { "${selectedView.name}-${it.id}" }) { track ->
