@@ -790,28 +790,21 @@ private fun SyncMusicApp(
                     }
                     }
 
-                    Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
-                        AnimatedVisibility(
-                            visible = currentTrack != null,
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                            enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                            exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
-                        ) {
-                            currentTrack?.let { activeTrack ->
-                                PlayerBar(
-                                    track = activeTrack,
-                                    isPlaying = isPlaying,
-                                    onToggle = onToggle,
-                                    onNext = onNext,
-                                    onPrevious = onPrevious,
-                                    shuffleEnabled = shuffleEnabled,
-                                    repeatMode = repeatMode,
-                                    playbackPositionMs = playbackPositionMs,
-                                    onSeekTo = onSeekTo,
-                                    onToggleShuffle = onToggleShuffle,
-                                    onCycleRepeat = onCycleRepeat
-                                )
-                            }
+                    currentTrack?.let { activeTrack ->
+                        Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
+                            PlayerBar(
+                                track = activeTrack,
+                                isPlaying = isPlaying,
+                                onToggle = onToggle,
+                                onNext = onNext,
+                                onPrevious = onPrevious,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatMode = repeatMode,
+                                playbackPositionMs = playbackPositionMs,
+                                onSeekTo = onSeekTo,
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat
+                            )
                         }
                     }
                 }
