@@ -326,7 +326,9 @@ class MainActivity : ComponentActivity() {
                             pending.add(file)
                         } else if (file.isFile && (
                                 file.type?.startsWith("audio/") == true ||
-                                file.name?.substringAfterLast('.', "")?.lowercase() in setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma")
+                                file.name?.substringAfterLast('.', "")?.lowercase()?.let { extension ->
+                                    extension in setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma")
+                                } == true
                             )) {
                             val retriever = MediaMetadataRetriever()
                             try {
