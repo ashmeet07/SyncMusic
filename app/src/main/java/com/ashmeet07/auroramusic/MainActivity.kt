@@ -906,12 +906,16 @@ private fun TrackRow(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                if (isCurrent && isPlaying) Icons.Filled.Equalizer else Icons.Filled.MusicNote,
-                contentDescription = null,
-                tint = if (isCurrent) Ink else BrightCyan,
-                modifier = Modifier.size(23.dp)
-            )
+            if (isCurrent && isPlaying) {
+                PlayingTrackEqualizer(tint = Ink)
+            } else {
+                Icon(
+                    Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = if (isCurrent) Ink else BrightCyan,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
         }
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
             Text(
@@ -941,6 +945,39 @@ private fun TrackRow(
         }
         IconButton(onClick = onMore, modifier = Modifier.size(38.dp)) {
             Icon(Icons.Filled.MoreVert, contentDescription = "Track options", tint = MutedText)
+        }
+    }
+}
+
+@Composable
+private fun PlayingTrackEqualizer(tint: Color) {
+    val transition = rememberInfiniteTransition(label = "track_playing_equalizer")
+    Row(
+        modifier = Modifier.size(width = 24.dp, height = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(4) { index ->
+            val height by transition.animateFloat(
+                initialValue = 5f,
+                targetValue = 21f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = 420 + index * 65,
+                        delayMillis = index * 90,
+                        easing = FastOutSlowInEasing
+                    ),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "track_equalizer_bar_$index"
+            )
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(height.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(tint)
+            )
         }
     }
 }
