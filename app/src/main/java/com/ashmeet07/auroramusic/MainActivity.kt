@@ -699,113 +699,118 @@ private fun SyncMusicApp(
 
                 Spacer(Modifier.height(if (landscape) 5.dp else 12.dp))
 
-                if (selectedView == LibraryView.PLAYLISTS && selectedPlaylist == null) {
-                    if (playlistNames.isEmpty()) {
-                        EmptyState(
-                            title = "No playlists yet",
-                            subtitle = "Create a playlist from any song's options.",
-                            actionLabel = "Create playlist",
-                            onAction = { showCreatePlaylist = true }
-                        )
-                    } else {
-                        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (landscape) 20.dp else 110.dp)) {
-                            items(playlistNames, key = { it }) { name ->
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                                        .background(RaisedInk.copy(alpha = 0.42f))
-                                        .clickable { selectedPlaylist = name }
-                                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        Modifier .size(48.dp).clip(RoundedCornerShape(20.dp))
-                                            .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
-                                        contentAlignment = Alignment.Center
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.fillMaxSize()) {
+                    if (selectedView == LibraryView.PLAYLISTS && selectedPlaylist == null) {
+                        if (playlistNames.isEmpty()) {
+                            EmptyState(
+                                title = "No playlists yet",
+                                subtitle = "Create a playlist from any song's options.",
+                                actionLabel = "Create playlist",
+                                onAction = { showCreatePlaylist = true }
+                            )
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (landscape) 132.dp else 236.dp)) {
+                                items(playlistNames, key = { it }) { name ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                                            .background(RaisedInk.copy(alpha = 0.42f))
+                                            .clickable { selectedPlaylist = name }
+                                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Filled.QueueMusic, contentDescription = null, tint = Ink)
+                                        Box(
+                                            Modifier .size(48.dp).clip(RoundedCornerShape(20.dp))
+                                                .background(Brush.linearGradient(listOf(ElectricBlue, BrightCyan))),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.QueueMusic, contentDescription = null, tint = Ink)
+                                        }
+                                        Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                                            Text(name, color = MainText, fontWeight = FontWeight.SemiBold)
+                                            Text("${playlistContents[name]?.size ?: 0} songs", color = MutedText, fontSize = 12.sp)
+                                        }
+                                        Icon(Icons.Filled.ChevronRight, contentDescription = "Open playlist", tint = MutedText)
                                     }
-                                    Column(Modifier.weight(1f).padding(start = 13.dp)) {
-                                        Text(name, color = MainText, fontWeight = FontWeight.SemiBold)
-                                        Text("${playlistContents[name]?.size ?: 0} songs", color = MutedText, fontSize = 12.sp)
-                                    }
-                                    Icon(Icons.Filled.ChevronRight, contentDescription = "Open playlist", tint = MutedText)
                                 }
                             }
                         }
-                    }
-                } else if (visibleTracks.isEmpty()) {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        EmptyState(
-                            title = when (selectedView) {
-                                LibraryView.FAVORITES -> "Nothing saved yet"
-                                LibraryView.QUEUE -> "Your queue is clear"
-                                LibraryView.PLAYLISTS -> "This playlist is empty"
-                                else -> "No music found"
-                            },
-                            subtitle = when (selectedView) {
-                                LibraryView.FAVORITES -> "Use a track's menu to add it to favourites."
-                                LibraryView.QUEUE -> "Open a song's menu and add it to the queue."
-                                LibraryView.PLAYLISTS -> "Add songs using the track options menu."
-                                else -> "Allow music access or try another search."
-                            },
-                            actionLabel = if (selectedView == LibraryView.ALL) "Rescan library" else null,
-                            onAction = onScan
-                        )
-                    }
-                } else {
-                    Row(Modifier.weight(1f)) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(bottom = if (landscape) 20.dp else if (compactHeight) 92.dp else 112.dp)
-                        ) {
-                            items(visibleTracks, key = { "${selectedView.name}-${it.id}" }) { track ->
-                                TrackRow(
-                                    track = track,
-                                    isCurrent = currentTrack?.id == track.id,
-                                    isPlaying = isPlaying,
-                                    isLiked = likedIds.contains(track.id),
-                                    showDuration = showDuration,
-                                    onClick = { onPlay(track) },
-                                    onMore = { menuTrack = track }
+                    } else if (visibleTracks.isEmpty()) {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            EmptyState(
+                                title = when (selectedView) {
+                                    LibraryView.FAVORITES -> "Nothing saved yet"
+                                    LibraryView.QUEUE -> "Your queue is clear"
+                                    LibraryView.PLAYLISTS -> "This playlist is empty"
+                                    else -> "No music found"
+                                },
+                                subtitle = when (selectedView) {
+                                    LibraryView.FAVORITES -> "Use a track's menu to add it to favourites."
+                                    LibraryView.QUEUE -> "Open a song's menu and add it to the queue."
+                                    LibraryView.PLAYLISTS -> "Add songs using the track options menu."
+                                    else -> "Allow music access or try another search."
+                                },
+                                actionLabel = if (selectedView == LibraryView.ALL) "Rescan library" else null,
+                                onAction = onScan
+                            )
+                        }
+                    } else {
+                        Row(Modifier.weight(1f)) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = if (landscape) 132.dp else if (compactHeight) 216.dp else 236.dp)
+                            ) {
+                                items(visibleTracks, key = { "${selectedView.name}-${it.id}" }) { track ->
+                                    TrackRow(
+                                        track = track,
+                                        isCurrent = currentTrack?.id == track.id,
+                                        isPlaying = isPlaying,
+                                        isLiked = likedIds.contains(track.id),
+                                        showDuration = showDuration,
+                                        onClick = { onPlay(track) },
+                                        onMore = { menuTrack = track }
+                                    )
+                                }
+                            }
+                            if (sortByTitle && selectedView != LibraryView.QUEUE) {
+                                AlphabetRail(
+                                    width = if (landscape) 18.dp else 24.dp,
+                                    onLetter = { letter ->
+                                        val index = visibleTracks.indexOfFirst {
+                                            it.title.trim().firstOrNull()?.uppercaseChar() == letter
+                                        }
+                                        if (index >= 0) {
+                                            coroutineScope.launch { listState.animateScrollToItem(index) }
+                                        }
+                                    }
                                 )
                             }
                         }
-                        if (sortByTitle && selectedView != LibraryView.QUEUE) {
-                            AlphabetRail(
-                                width = if (landscape) 18.dp else 24.dp,
-                                onLetter = { letter ->
-                                    val index = visibleTracks.indexOfFirst {
-                                        it.title.trim().firstOrNull()?.uppercaseChar() == letter
-                                    }
-                                    if (index >= 0) {
-                                        coroutineScope.launch { listState.animateScrollToItem(index) }
-                                    }
-                                }
+                    }
+                    }
+
+                    AnimatedVisibility(
+                        visible = currentTrack != null,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+                    ) {
+                        currentTrack?.let { activeTrack ->
+                            PlayerBar(
+                                track = activeTrack,
+                                isPlaying = isPlaying,
+                                onToggle = onToggle,
+                                onNext = onNext,
+                                onPrevious = onPrevious,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatMode = repeatMode,
+                                playbackPositionMs = playbackPositionMs,
+                                onSeekTo = onSeekTo,
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat
                             )
                         }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = currentTrack != null,
-                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                    exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
-                ) {
-                    currentTrack?.let { activeTrack ->
-                    PlayerBar(
-                        track = activeTrack,
-                        isPlaying = isPlaying,
-                        onToggle = onToggle,
-                        onNext = onNext,
-                        onPrevious = onPrevious,
-                        shuffleEnabled = shuffleEnabled,
-                        repeatMode = repeatMode,
-                        playbackPositionMs = playbackPositionMs,
-                        onSeekTo = onSeekTo,
-                        onToggleShuffle = onToggleShuffle,
-                        onCycleRepeat = onCycleRepeat
-                    )
                     }
                 }
             }
