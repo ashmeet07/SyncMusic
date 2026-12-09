@@ -2,7 +2,7 @@ name: Android APK build
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "ui/premium-aurora-redesign" ]
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
