@@ -1,81 +1,68 @@
-# Aurora Music — Android starter project
+# SyncMusic
 
-A native Kotlin + Jetpack Compose starter for the offline music-player product described in the product requirements. This ZIP is a **buildable MVP foundation**, not the completed production application.
+SyncMusic is a native Android offline music player built with Kotlin, Jetpack Compose, and AndroidX Media3 ExoPlayer.
 
-## Included in this starter
+## Current features
 
-- Native Android project using Kotlin and Jetpack Compose
-- Local audio discovery through Android MediaStore
-- Runtime permission handling for local audio access
-- Local playback using AndroidX Media3 ExoPlayer
-- Song list with title, artist and duration
-- Basic play, pause, next and previous controls
-- Dark/light theme toggle
-- GitHub Actions workflow that builds and uploads a debug APK
+- Discovers local audio through Android MediaStore with runtime permission handling.
+- Searches tracks by title, artist, and album.
+- Plays local audio with play/pause, previous/next, seeking, shuffle, and repeat.
+- Supports a play queue, including advancing to queued tracks when the current track finishes.
+- Saves favourites and user-created playlists locally with SharedPreferences.
+- Provides A–Z library navigation, title/duration sorting, and an optional duration display.
+- Follows the Android system light/dark appearance.
+- Adapts the library and player layout to portrait, landscape, and wider screens.
+- Handles audio focus through Media3 and displays a scanning error if local library access fails.
+
+## Technology
+
+- Kotlin
+- Jetpack Compose and Material 3
+- AndroidX Media3 ExoPlayer
+- Android SDK 35; minimum Android SDK 26
+- Java 17
+
+The app is a native Android application. It does not use a WebView.
 
 ## Build locally
 
-1. Install Android Studio (current stable) and Android SDK Platform 35.
+1. Install Android Studio and Android SDK Platform 35.
 2. Install JDK 17.
-3. Unzip this project.
-4. Open the unzipped `aurora_offline_music_player` folder in Android Studio.
-5. Allow Gradle sync to finish.
-6. Connect an Android phone with USB debugging enabled, or start an emulator.
-7. Press **Run** in Android Studio.
-
-To build from a terminal with Gradle 8.9 installed:
+3. Open this repository in Android Studio and allow Gradle sync to finish.
+4. Build the debug APK:
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-APK output:
+The APK is generated at:
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Install it on a connected phone:
+To install on a connected Android device:
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Build using GitHub Actions
+## GitHub Actions
 
-1. Create a new empty GitHub repository, for example `aurora-offline-music`.
-2. Extract this ZIP on your computer.
-3. Open a terminal inside the extracted project folder and run:
+The Android workflow runs Android Lint, unit tests, and the debug APK build for pull requests targeting `main` or `master`. The generated debug APK is uploaded as the `aurora-music-debug-apk` workflow artifact.
 
-```bash
-git init
-git add .
-git commit -m "Initial Aurora Music Android project"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/aurora-offline-music.git
-git push -u origin main
-```
+Open the repository's **Actions** tab, select the latest **Android APK build** run, and download the artifact after the run succeeds.
 
-4. On GitHub, open the repository and select **Actions**.
-5. The `Android APK build` workflow should start after the push. You can also run it using **Actions → Android APK build → Run workflow**.
-6. Open the completed workflow run.
-7. Under **Artifacts**, download `aurora-music-debug-apk`.
-8. Extract the downloaded artifact ZIP. It contains `app-debug.apk`.
-9. Transfer the APK to your Android phone, open it, and allow installation from that source if Android asks.
+## Current limitations
 
-## What is not implemented yet
+This is still an actively developed local-player build, not a finished production release.
 
-The current starter does not yet include a production background `MediaSessionService`, persistent Room database, DataStore preferences, queue reordering, crossfade, audio visualizer analysis, full Aurora renderer, equalizer DSP, lyrics, smart playlists, metadata editor, launcher aliases, Android Auto, spatializer integration, or licensed Dolby Atmos decoding. These should be developed and tested as separate milestones. The app currently plays local tracks while its activity is active; it is not yet a complete background music player.
+- Playback is currently owned by the Activity; a dedicated `MediaSessionService` and persistent notification controls are not implemented. Background playback and lock-screen/headset controls therefore need further implementation and device testing.
+- Queue, playback position, and current playback state are kept in memory and are not restored after the process is killed.
+- Favourites and playlist definitions are stored locally with SharedPreferences rather than a database.
+- Audio visualizer DSP, equalizer processing, lyrics, crossfade, Android Auto, and licensed Dolby Atmos decoding are not implemented.
+- Physical-device testing is required across Android versions and manufacturers. Automated builds and lint cannot replace playback, permission, audio-focus, orientation, and battery testing on real devices.
 
-## Suggested development milestones
+## Release readiness
 
-1. **Playback foundation:** MediaSessionService, notification controls, queue, repeat, shuffle, audio focus and persistence.
-2. **Library and data:** Room, playlists, favorites, history, artwork and metadata.
-3. **Premium interface:** player screen, mini-player, theme system, launcher icon aliases and Aurora visualizer.
-4. **Audio features:** crossfade, equalizer/DSP, ReplayGain, audio information and device capability reporting.
-5. **Advanced experience:** local lyrics, statistics, sleep timer, widgets and Android Auto.
-6. **Validation and release:** real-device testing, performance/battery checks, signed release APK and Play Store preparation.
-
-## Release APK
-
-A debug APK is suitable for personal testing. Before public distribution, configure a release signing key securely (never commit keystore files or passwords to GitHub), build a signed release APK or Android App Bundle, and test it on physical devices.
+The debug APK is intended for testing. Before public distribution, add a background media service, complete device testing, configure secure release signing, and build a signed release APK or Android App Bundle. Never commit signing keys or passwords to the repository.
