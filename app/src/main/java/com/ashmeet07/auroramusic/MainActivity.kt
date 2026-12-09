@@ -647,7 +647,6 @@ private fun SyncMusicApp(
                     currentTrack?.let { activeTrack ->
                     PlayerBar(
                         track = activeTrack,
-                        track = currentTrack,
                         isPlaying = isPlaying,
                         onToggle = onToggle,
                         onNext = onNext,
