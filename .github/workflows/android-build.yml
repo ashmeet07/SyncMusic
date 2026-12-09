@@ -2,7 +2,7 @@ name: Android APK build
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "ui/premium-aurora-redesign" ]
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
@@ -26,11 +26,11 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug
+        run: gradle :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aurora-music-debug-apk
+          name: syncmusic-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
