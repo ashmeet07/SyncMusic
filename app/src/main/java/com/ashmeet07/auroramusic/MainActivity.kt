@@ -130,8 +130,17 @@ class MainActivity : ComponentActivity() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 playbackPositionMs.longValue = 0L
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && playQueuedTrackIfAvailable()) {
+                    return
+                }
                 val playingUri = mediaItem?.localConfiguration?.uri
                 tracks.firstOrNull { it.uri == playingUri }?.let { currentTrack = it }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    playQueuedTrackIfAvailable()
+                }
             }
         })
         lifecycleScope.launch {
@@ -276,6 +285,13 @@ class MainActivity : ComponentActivity() {
         player.prepare()
         player.play()
         isPlaying = true
+    }
+
+    private fun playQueuedTrackIfAvailable(): Boolean {
+        if (queuedTracks.isEmpty()) return false
+        val next = queuedTracks.removeAt(0)
+        playTrack(next)
+        return true
     }
 
     private fun togglePlayback() {
