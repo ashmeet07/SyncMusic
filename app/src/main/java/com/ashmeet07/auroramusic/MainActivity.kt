@@ -284,7 +284,7 @@ class MainActivity : ComponentActivity() {
         player.repeatMode = repeatMode
         player.prepare()
         player.play()
-        isPlaying = true
+        // The Player.Listener owns isPlaying; audio focus may delay actual playback.
     }
 
     private fun playQueuedTrackIfAvailable(): Boolean {
