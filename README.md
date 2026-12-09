@@ -5,6 +5,8 @@ SyncMusic is a native Android offline music player built with Kotlin, Jetpack Co
 ## Current features
 
 - Discovers local audio through Android MediaStore with runtime permission handling.
+- Lets users select a music folder through Android's Storage Access Framework, remembers the folder permission, and scans audio files inside nested subfolders.
+- Can switch back to scanning all device music at any time.
 - Searches tracks by title, artist, and album.
 - Plays local audio with play/pause, previous/next, seeking, shuffle, and repeat.
 - Supports a play queue, including advancing to queued tracks when the current track finishes.
