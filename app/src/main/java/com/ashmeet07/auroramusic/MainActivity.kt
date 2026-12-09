@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -55,6 +56,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.documentfile.provider.DocumentFile
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -97,6 +99,21 @@ class MainActivity : ComponentActivity() {
     private var isScanning = false
     private var isLibraryLoading by mutableStateOf(false)
     private var libraryError by mutableStateOf<String?>(null)
+    private var selectedFolderUri by mutableStateOf<Uri?>(null)
+    private var selectedFolderName by mutableStateOf<String?>(null)
+
+    private val folderPickerLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            selectedFolderUri = uri
+            selectedFolderName = DocumentFile.fromTreeUri(this, uri)?.name ?: "Selected folder"
+            getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE).edit()
+                .putString("music_folder_uri", uri.toString())
+                .putString("music_folder_name", selectedFolderName)
+                .apply()
+            scanMusic()
+        }
+    }
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -154,6 +171,10 @@ class MainActivity : ComponentActivity() {
                 delay(1_000L)
             }
         }
+        getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE).getString("music_folder_uri", null)?.let { saved ->
+            selectedFolderUri = Uri.parse(saved)
+            selectedFolderName = getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE).getString("music_folder_name", "Selected folder")
+        }
         permissionGranted = hasAudioPermission()
         setContent {
             SyncMusicApp(
@@ -161,6 +182,15 @@ class MainActivity : ComponentActivity() {
                 queuedTracks = queuedTracks,
                 isLibraryLoading = isLibraryLoading,
                 libraryError = libraryError,
+                selectedFolderName = selectedFolderName,
+                onChooseFolder = { folderPickerLauncher.launch(selectedFolderUri) },
+                onClearFolder = {
+                    selectedFolderUri = null
+                    selectedFolderName = null
+                    getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE).edit()
+                        .remove("music_folder_uri").remove("music_folder_name").apply()
+                    scanMusic()
+                },
                 currentTrack = currentTrack,
                 isPlaying = isPlaying,
                 shuffleEnabled = shuffleEnabled,
@@ -210,6 +240,7 @@ class MainActivity : ComponentActivity() {
 
     private fun scanMusic() {
         if (isScanning) return
+        selectedFolderUri?.let { scanSelectedFolder(it); return }
         isScanning = true
         isLibraryLoading = true
         libraryError = null
@@ -260,6 +291,69 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
                     libraryError = "Couldn't scan your music library. Please try again."
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    isScanning = false
+                    isLibraryLoading = false
+                }
+            }
+        }
+    }
+
+    private fun scanSelectedFolder(treeUri: Uri) {
+        if (isScanning) return
+        isScanning = true
+        isLibraryLoading = true
+        libraryError = null
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
+                    ?: throw IllegalStateException("Selected folder is no longer available")
+                val found = mutableListOf<Track>()
+                val pending = ArrayDeque<DocumentFile>()
+                pending.add(root)
+                while (pending.isNotEmpty()) {
+                    val directory = pending.removeLast()
+                    directory.listFiles().forEach { file ->
+                        if (file.isDirectory) {
+                            pending.add(file)
+                        } else if (file.isFile && (
+                                file.type?.startsWith("audio/") == true ||
+                                file.name?.substringAfterLast('.', "")?.lowercase() in setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma")
+                            )) {
+                            val retriever = MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(this@MainActivity, file.uri)
+                                val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                                    ?: file.name?.substringBeforeLast('.') ?: "Unknown title"
+                                val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Unknown artist"
+                                val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "Unknown album"
+                                val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                                found += Track(file.uri.toString().hashCode().toLong(), title, artist, album, duration, file.uri)
+                            } catch (_: Exception) {
+                                // Skip unreadable files without aborting the whole folder scan.
+                            } finally {
+                                runCatching { retriever.release() }
+                            }
+                        }
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    tracks.clear()
+                    tracks.addAll(found.sortedBy { it.title.lowercase() })
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: SecurityException) {
+                withContext(Dispatchers.Main) {
+                    libraryError = "Folder access expired. Choose the music folder again."
+                    selectedFolderUri = null
+                    selectedFolderName = null
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    libraryError = "Couldn't read this folder. Choose another music folder or rescan."
                 }
             } finally {
                 withContext(Dispatchers.Main) {
@@ -338,6 +432,9 @@ private fun SyncMusicApp(
     queuedTracks: List<Track>,
     isLibraryLoading: Boolean,
     libraryError: String?,
+    selectedFolderName: String?,
+    onChooseFolder: () -> Unit,
+    onClearFolder: () -> Unit,
     currentTrack: Track?,
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
@@ -365,11 +462,7 @@ private fun SyncMusicApp(
     var playlistTrack by remember { mutableStateOf<Track?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
-    var showSplash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(1450L)
-        showSplash = false
-    }
+    val showSplash = false
     val context = LocalContext.current
     val systemDark = isSystemInDarkTheme()
     val preferences = remember(context) { context.getSharedPreferences("syncmusic_library", Context.MODE_PRIVATE) }
@@ -706,15 +799,17 @@ private fun SyncMusicApp(
                 }
             }
 
-            if (isLibraryLoading && tracks.isEmpty()) {
-                LibraryLoadingPopup(darkTheme = darkTheme)
-            }
-            AnimatedVisibility(
-                visible = showSplash,
-                enter = fadeIn(tween(250)) + scaleIn(initialScale = 0.97f, animationSpec = tween(250)),
-                exit = fadeOut(tween(420)) + scaleOut(targetScale = 1.03f, animationSpec = tween(420))
-            ) {
-                SyncMusicSplash(darkTheme = darkTheme, isLoading = isLibraryLoading)
+            if (isLibraryLoading) {
+                Row(
+                    Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
+                        .clip(RoundedCornerShape(50)).background(RaisedInk.copy(alpha = 0.94f))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = ElectricBlue)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Loading your music…", color = MainText, fontSize = 11.sp)
+                }
             }
         }
     }
@@ -793,6 +888,21 @@ private fun SyncMusicApp(
             text = {
                 Column {
                     Text("Appearance follows your device theme", color = MutedText, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("Music source", color = MainText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(selectedFolderName ?: "All music on this device", color = MutedText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = onChooseFolder, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.FolderOpen, null, tint = BrightCyan)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (selectedFolderName == null) "Choose music folder" else "Change music folder", color = BrightCyan)
+                    }
+                    if (selectedFolderName != null) {
+                        TextButton(onClick = onClearFolder, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Filled.LibraryMusic, null, tint = MutedText)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Use all device music", color = MutedText)
+                        }
+                    }
                     SettingSwitch("Show track duration", showDuration, { showDuration = it })
                     SettingSwitch("Sort songs alphabetically", sortByTitle, { sortByTitle = it })
                     SettingSwitch("Shuffle playback", shuffleEnabled, { onToggleShuffle() })
