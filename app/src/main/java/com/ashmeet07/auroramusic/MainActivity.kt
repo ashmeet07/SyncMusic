@@ -58,6 +58,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -240,6 +241,8 @@ class MainActivity : ComponentActivity() {
                     tracks.clear()
                     tracks.addAll(found)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: SecurityException) {
                 withContext(Dispatchers.Main) {
                     permissionGranted = false
